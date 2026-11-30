@@ -77,6 +77,10 @@ CREATE TABLE IF NOT EXISTS games (
   black_diff     INT,
   ended_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Variant games keep their full move-by-move positions (the rules differ from
+-- normal chess, so the moves alone can't be replayed).
+ALTER TABLE games ADD COLUMN IF NOT EXISTS variant TEXT NOT NULL DEFAULT 'standard';
+ALTER TABLE games ADD COLUMN IF NOT EXISTS snaps JSONB;
 CREATE INDEX IF NOT EXISTS games_white ON games (white_id, ended_at DESC);
 CREATE INDEX IF NOT EXISTS games_black ON games (black_id, ended_at DESC);
 `;

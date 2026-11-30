@@ -257,8 +257,39 @@ function playMove(from, to, promotion) {
   selected = null;
   window.playSound?.(/[+#]/.test(m.san) ? 'check' : m.captured ? 'capture' : 'move');
   render();
+  if (vs && ply === line.length - 1 && c.isGameOver()) saveVsGame(false);
   maybeComputerMove();
   return true;
+}
+
+// Games against Stockfish are saved to the player's profile when they end.
+async function saveVsGame(resigned) {
+  if (!vs || vs.saved) return;
+  vs.saved = true;
+  $('vs-resign').hidden = true;
+  const me = await window.mePromise;
+  if (!me.user) {
+    $('vs-status').textContent = me.accounts ? 'Log in to save games against Stockfish to your profile.' : '';
+    return;
+  }
+  try {
+    const res = await fetch('/api/games/computer', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ moves: line.slice(1).map((p) => p.san), color: vs.color, level: vs.level + 1, resigned }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || 'Could not save the game.');
+    $('vs-status').textContent = 'Saved to your profile. ';
+    const a = document.createElement('a');
+    a.href = '/u/' + encodeURIComponent(me.user.username);
+    a.textContent = 'View your games';
+    $('vs-status').append(a);
+  } catch (err) {
+    vs.saved = false;
+    $('vs-status').textContent = err.message;
+  }
 }
 
 function goTo(p) {
@@ -278,6 +309,7 @@ function squareAt(x, y) {
 const canMoveNow = () => {
   if (!promoEl.hidden || thinking) return false;
   if (!vs) return true;
+  if (vs.saved) return false; // game finished (or resigned)
   return ply === line.length - 1 && current().turn() === vs.color;
 };
 const movable = (sq) => { const p = current().get(sq); return p && p.color === current().turn(); };
@@ -348,7 +380,7 @@ function askPromotion(from, to) {
 
 // ---------- playing the computer ----------
 async function maybeComputerMove() {
-  if (!vs || thinking || ply !== line.length - 1) return;
+  if (!vs || vs.saved || thinking || ply !== line.length - 1) return;
   const c = current();
   if (c.isGameOver() || c.turn() === vs.color) return;
   thinking = true;
@@ -398,6 +430,7 @@ $('vs-start').onclick = () => {
   liveFen = null;
   engine?.stopLive();
   $('vs-status').textContent = `Playing Stockfish level ${level + 1} as ${color === 'w' ? 'White' : 'Black'}. Switch to Analyse to stop and study the game.`;
+  $('vs-resign').hidden = false;
   history.replaceState(null, '', location.pathname);
   render();
   maybeComputerMove();
@@ -408,7 +441,7 @@ function showTab(name) {
   $('tab-play').classList.toggle('on', name === 'play');
   $('pane-analyse').hidden = name !== 'analyse';
   $('pane-play').hidden = name !== 'play';
-  if (name === 'analyse' && vs) { vs = null; thinking = false; liveFen = null; $('vs-status').textContent = ''; }
+  if (name === 'analyse' && vs) { vs = null; thinking = false; liveFen = null; $('vs-status').textContent = ''; $('vs-resign').hidden = true; }
   render();
 }
 $('tab-analyse').onclick = () => showTab('analyse');
@@ -451,3 +484,12 @@ $('load-dialog').addEventListener('close', () => {
 document.addEventListener('settings-change', () => render());
 
 render();
+
+$('vs-resign').onclick = async () => {
+  if (!vs || vs.saved || !confirm('Resign this game?')) return;
+  const status = $('status');
+  status.hidden = false;
+  status.textContent = 'You resigned. Stockfish wins.';
+  status.classList.add('over');
+  await saveVsGame(true);
+};

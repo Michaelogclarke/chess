@@ -39,6 +39,7 @@
     const $ = (id) => document.getElementById(id);
     const username = decodeURIComponent(location.pathname.split('/').pop());
     const CAT = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', classical: 'Classical', casual: 'Casual' };
+    const VARIANT = { hiddenqueen: 'Hidden Queen', hiddenqueen_nocheck: 'Hidden Queen (No Check)', crazyhouse: 'Crazyhouse', fog: 'Fog of War' };
     const fmtTime = (t) => (t ? `${t.initial / 60000}+${t.increment / 1000}` : '∞');
 
     // Profile picture from Neon Object Storage (the server redirects to a signed link).
@@ -111,7 +112,7 @@
           // Swatch shows the colour this player had.
           td[1].querySelector('.swatch').classList.add(g.color);
           td[1].querySelector('.opp').textContent = g.opponent + (g.opponentRating ? ` (${g.opponentRating})` : '');
-          td[2].textContent = `${CAT[g.category]} ${fmtTime(g.time)}${g.rated ? ' · Rated' : ''}`;
+          td[2].textContent = `${CAT[g.category]} ${fmtTime(g.time)}${g.rated ? ' · Rated' : ''}${VARIANT[g.variant] ? ' · ' + VARIANT[g.variant] : ''}`;
           if (g.diff !== null) {
             td[3].textContent = (g.diff > 0 ? '+' : '') + g.diff;
             td[3].className = 'num ' + (g.diff > 0 ? 'up' : g.diff < 0 ? 'down' : '');
