@@ -88,7 +88,7 @@ function render() {
   boardEl.classList.toggle('blindfold', !!window.settings.get('blindfold'));
   squares().forEach((sq, i) => {
     const el = document.createElement('div');
-    const dark = ('abcdefgh'.indexOf(sq[0]) + Number(sq[1])) % 2 === 0;
+    const dark = ('abcdefgh'.indexOf(sq[0]) + Number(sq[1])) % 2 === 1; // a1 is dark, h1 light: queens start on their own colour
     el.className = 'sq ' + (dark ? 'dark' : 'light');
     el.dataset.sq = sq;
     if (last.from && (sq === last.from || sq === last.to)) el.classList.add('last');
