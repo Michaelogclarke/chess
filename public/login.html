@@ -16,26 +16,30 @@
         <button type="button" id="tab-signup" role="tab">Sign up</button>
       </div>
       <form id="form">
-        <label>Username
-          <input id="username" autocomplete="username" required minlength="3" maxlength="20"
-                 pattern="[A-Za-z0-9_\-]{3,20}" spellcheck="false" autocapitalize="off">
+        <label>Email
+          <input id="email" type="email" autocomplete="email" required maxlength="200" spellcheck="false" autocapitalize="off">
         </label>
         <label>Password
           <input id="password" type="password" autocomplete="current-password" required minlength="8" maxlength="200">
         </label>
-        <p id="hint" class="muted small" hidden>3–20 letters, numbers, - or _. Password at least 8 characters.</p>
+        <label id="username-field" hidden>Username
+          <input id="username" autocomplete="username" minlength="3" maxlength="20"
+                 pattern="[A-Za-z0-9_\-]{3,20}" spellcheck="false" autocapitalize="off">
+        </label>
+        <p id="hint" class="muted small" hidden>Your username is your name on the board and leaderboard: 3–20 letters, numbers, - or _. Password at least 8 characters.</p>
         <button type="submit" id="submit" class="primary">Log in</button>
         <p id="err" class="error" hidden></p>
       </form>
       <p class="muted small">Accounts give you a rating, a profile with your game history, and a place on the leaderboard. You can still play casual games without one.</p>
     </div>
   </main>
-  <script>
+  <script type="module">
     const params = new URLSearchParams(location.search);
     // Only allow going back to a page on this site.
-    const next = (params.get('next') || '/').startsWith('/') && !(params.get('next') || '').startsWith('//')
-      ? params.get('next') || '/' : '/';
+    const raw = params.get('next') || '/';
+    const next = raw.startsWith('/') && !raw.startsWith('//') ? raw : '/';
     let mode = params.get('signup') ? 'signup' : 'login';
+    let needsUsername = false; // signed in with Neon Auth, but no chess profile yet
     const $ = (id) => document.getElementById(id);
 
     function setMode(m) {
@@ -43,7 +47,9 @@
       $('tab-login').classList.toggle('on', m === 'login');
       $('tab-signup').classList.toggle('on', m === 'signup');
       $('submit').textContent = m === 'login' ? 'Log in' : 'Create account';
-      $('hint').hidden = m === 'login';
+      $('hint').hidden = m === 'login' && !needsUsername;
+      $('username-field').hidden = m === 'login' && !needsUsername;
+      $('username').required = m === 'signup' || needsUsername;
       $('password').autocomplete = m === 'login' ? 'current-password' : 'new-password';
       $('err').hidden = true;
       document.title = (m === 'login' ? 'Log in' : 'Sign up') + ' · Chess Online';
@@ -52,7 +58,7 @@
     $('tab-signup').onclick = () => setMode('signup');
     setMode(mode);
 
-    // Suggest the guest nickname as a username when signing up.
+    // Suggest the guest nickname as a username.
     try {
       const n = localStorage.getItem('chess-name');
       if (n && /^[A-Za-z0-9_-]{3,20}$/.test(n)) $('username').value = n;
@@ -61,29 +67,34 @@
     window.mePromise.then((me) => {
       if (me.user) location.replace(next);
       if (!me.accounts) {
-        $('err').textContent = 'Accounts are not enabled on this server (no database configured).';
+        $('err').textContent = 'Accounts are not enabled on this server.';
         $('err').hidden = false;
         $('submit').disabled = true;
       }
     });
+
+    const showError = (msg) => { $('err').textContent = msg; $('err').hidden = false; };
 
     $('form').addEventListener('submit', async (e) => {
       e.preventDefault();
       $('submit').disabled = true;
       $('err').hidden = true;
       try {
-        const res = await fetch('/api/' + mode, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify({ username: $('username').value.trim(), password: $('password').value }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || 'Something went wrong.');
+        const neonAuth = await import('/build/neon-auth.js');
+        const email = $('email').value.trim(), password = $('password').value, username = $('username').value.trim();
+        if (needsUsername) await neonAuth.chooseUsername(username);
+        else if (mode === 'signup') await neonAuth.signUp({ email, password, username });
+        else await neonAuth.signIn({ email, password });
         location.href = next;
       } catch (err) {
-        $('err').textContent = err.message;
-        $('err').hidden = false;
+        if (err.needsUsername) {
+          // Signed in with Neon Auth, but this account has no chess username yet (or it's taken).
+          needsUsername = true;
+          setMode(mode);
+          $('email').disabled = $('password').disabled = true;
+          $('submit').textContent = 'Choose username';
+        }
+        showError(err.message || 'Something went wrong.');
         $('submit').disabled = false;
       }
     });

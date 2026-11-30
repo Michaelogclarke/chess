@@ -1,1 +1,6 @@
 node_modules/
+.neon
+.env.local
+.env
+.env.*
+public/build/

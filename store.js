@@ -102,7 +102,7 @@ async function leaderboard(category) {
 
 async function profile(username) {
   const { rows: [user] } = await db.query(
-    'SELECT id, username, created_at FROM users WHERE lower(username) = lower($1)', [username]);
+    'SELECT id, username, created_at, avatar_key FROM users WHERE lower(username) = lower($1)', [username]);
   if (!user) return null;
   const ratings = await getRatings(user.id);
   const { rows: games } = await db.query(
@@ -114,6 +114,7 @@ async function profile(username) {
   return {
     username: user.username,
     joined: user.created_at,
+    hasAvatar: !!user.avatar_key,
     ratings,
     games: games.map((g) => {
       const color = g.white_id === user.id ? 'w' : 'b';
@@ -137,4 +138,16 @@ async function profile(username) {
   };
 }
 
-module.exports = { CATEGORIES, categoryFor, getRating, getRatings, saveGame, loadGame, leaderboard, profile };
+// Profile pictures: the object key lives on the user row.
+async function setAvatarKey(userId, key) {
+  const { rows: [old] } = await db.query('SELECT avatar_key FROM users WHERE id = $1', [userId]);
+  await db.query('UPDATE users SET avatar_key = $2 WHERE id = $1', [userId, key]);
+  return old?.avatar_key || null;
+}
+async function avatarKeyFor(username) {
+  const { rows: [u] } = await db.query('SELECT avatar_key FROM users WHERE lower(username) = lower($1)', [username]);
+  return u?.avatar_key || null;
+}
+
+module.exports = {
+  setAvatarKey, avatarKeyFor, CATEGORIES, categoryFor, getRating, getRatings, saveGame, loadGame, leaderboard, profile };

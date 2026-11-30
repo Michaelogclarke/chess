@@ -1,17 +1,22 @@
 // Postgres access (Neon in production). If DATABASE_URL isn't set, the app
 // still runs: everyone plays as a guest and nothing is saved.
+//
+// node-postgres (`pg`) is the right driver here: this is a long-running Node
+// server that reuses a pool across requests. App queries use the pooled
+// connection (DATABASE_URL, the `-pooler` host); schema setup uses the direct
+// one (DATABASE_URL_UNPOOLED), as Neon recommends for migrations.
 
 const { Pool } = require('pg');
 
+const isLocal = (u) => /localhost|127\.0\.0\.1/.test(u);
+// Neon URLs say sslmode=require; pg treats that as verify-full anyway, so say so
+// explicitly (keeps today's certificate checks and avoids pg's warning).
+const tidy = (u) => (u ? u.replace('sslmode=require', 'sslmode=verify-full') : u);
+const poolFor = (u, max) => new Pool({ connectionString: tidy(u), ssl: isLocal(u) ? false : undefined, max });
+
 const url = process.env.DATABASE_URL;
-const pool = url
-  ? new Pool({
-      connectionString: url,
-      // Neon requires TLS; a local database usually doesn't have it.
-      ssl: /localhost|127\.0\.0\.1/.test(url) ? false : { rejectUnauthorized: true },
-      max: 5,
-    })
-  : null;
+const pool = url ? poolFor(url, 5) : null;
+const directUrl = process.env.DATABASE_URL_UNPOOLED || url;
 
 const enabled = !!pool;
 
@@ -19,10 +24,17 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id            SERIAL PRIMARY KEY,
   username      TEXT NOT NULL,
-  password_hash TEXT NOT NULL,
+  password_hash TEXT,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower ON users (lower(username));
+-- Accounts are Neon Auth (Managed Better Auth) users; this links each one to
+-- its chess profile. Passwords live in Neon Auth, not here.
+ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_user_id TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS users_auth_user_id ON users (auth_user_id);
+-- Profile picture: key of the object in Neon Object Storage.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_key TEXT;
 
 CREATE TABLE IF NOT EXISTS sessions (
   token_hash TEXT PRIMARY KEY,
@@ -71,8 +83,13 @@ CREATE INDEX IF NOT EXISTS games_black ON games (black_id, ended_at DESC);
 
 async function migrate() {
   if (!pool) return;
-  await pool.query(SCHEMA);
-  await pool.query('DELETE FROM sessions WHERE expires_at < now()');
+  const direct = poolFor(directUrl, 1);
+  try {
+    await direct.query(SCHEMA);
+    await direct.query('DELETE FROM sessions WHERE expires_at < now()');
+  } finally {
+    await direct.end();
+  }
 }
 
 const query = (text, params) => pool.query(text, params);

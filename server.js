@@ -13,6 +13,7 @@ const db = require('./db');
 const auth = require('./auth');
 const store = require('./store');
 const variants = require('./variants');
+const neon = require('./neon-services');
 
 const PORT = process.env.PORT || 3000;
 const GAME_TTL_MS = 24 * 60 * 60 * 1000; // forget games idle for a day
@@ -403,8 +404,54 @@ app.post('/api/games', async (req, res, next) => {
 
 app.get('/api/me', async (req, res, next) => {
   try {
-    if (!req.user) return res.json({ accounts: db.enabled, user: null });
+    if (!req.user) return res.json({ accounts: auth.accountsEnabled(), user: null });
     res.json({ accounts: true, user: { username: req.user.username, ratings: await store.getRatings(req.user.id) } });
+  } catch (err) { next(err); }
+});
+
+// Public settings the browser needs: where Neon Auth and Realtime live, and
+// which features are on. (Never the Realtime secret or database URL.)
+app.get('/api/config', (req, res) => {
+  res.json({
+    authUrl: auth.accountsEnabled() ? neon.authUrl : null,
+    realtimeUrl: db.enabled && neon.realtimeEnabled ? neon.realtimeUrl : null,
+    avatars: db.enabled && neon.storageEnabled,
+  });
+});
+
+// Live leaderboard: hand the browser a sealed, read-only live query (Neon
+// Realtime). It expires after about a minute; the page asks again to renew.
+app.post('/api/leaderboard/live', async (req, res, next) => {
+  try {
+    if (!db.enabled || !neon.realtimeEnabled) return res.status(503).json({ error: 'Live updates are not enabled.' });
+    const category = store.CATEGORIES.includes(req.body?.category) ? req.body.category : 'blitz';
+    res.json(await neon.sealLeaderboard(category));
+  } catch (err) { next(err); }
+});
+
+// Profile pictures in Neon Object Storage (private bucket, signed links).
+app.post('/api/me/avatar', express.raw({ type: 'image/*', limit: '2mb' }), async (req, res, next) => {
+  try {
+    if (!req.user) return res.status(401).json({ error: 'Log in to set a profile picture.' });
+    if (!db.enabled || !neon.storageEnabled) return res.status(503).json({ error: 'Picture uploads are not enabled.' });
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Choose an image.' });
+    const key = await neon.uploadAvatar(req.user.id, req.body, req.get('content-type'));
+    const old = await store.setAvatarKey(req.user.id, key);
+    if (old) neon.deleteAvatar(old);
+    res.json({ ok: true });
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Pictures must be under 2 MB.' });
+    next(err);
+  }
+});
+app.get('/api/avatar/:username', async (req, res, next) => {
+  try {
+    if (!db.enabled || !neon.storageEnabled) return res.status(404).end();
+    const key = await store.avatarKeyFor(req.params.username);
+    if (!key) return res.status(404).end();
+    res.set('Cache-Control', 'private, max-age=600');
+    res.redirect(302, await neon.avatarUrl(key));
   } catch (err) { next(err); }
 });
 
@@ -819,11 +866,14 @@ setInterval(() => {
   }
 }, 60 * 60 * 1000).unref();
 
-Promise.all([db.migrate(), variants.ready])
+Promise.all([db.migrate(), variants.ready, neon.ready])
   .then(() => {
     server.listen(PORT, () => console.log(
       `Chess server running on http://localhost:${PORT}` +
-      (db.enabled ? ' (accounts and ratings on)' : ' (no DATABASE_URL: guest play only)')));
+      (db.enabled ? ' (database on)' : ' (no DATABASE_URL: guest play only)') +
+      ` | Neon Auth: ${auth.accountsEnabled() ? 'on' : 'off'}` +
+      ` | Realtime: ${db.enabled && neon.realtimeEnabled ? 'on' : 'off'}` +
+      ` | Object Storage: ${db.enabled && neon.storageEnabled ? 'on' : 'off'}`));
   })
   .catch((err) => {
     console.error('Could not set up the database:', err.message);

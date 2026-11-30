@@ -610,3 +610,13 @@ textarea { font: 0.9rem ui-monospace, monospace; color: var(--text); background:
   font-size: 0.75rem; font-weight: 700; line-height: 18px;
   background: var(--accent); color: #fff; border-radius: 9px;
 }
+
+/* ---------- live leaderboard + avatars ---------- */
+.live-badge { font-size: 0.85rem; font-weight: 600; color: #8fd16a; vertical-align: middle; margin-left: 8px; }
+.profile-head { display: flex; gap: 18px; align-items: center; }
+.avatar {
+  width: 84px; height: 84px; border-radius: 50%; object-fit: cover; flex: none;
+  background: var(--panel-2); display: grid; place-items: center; font-size: 2.2rem; font-weight: 700; color: var(--muted);
+}
+.avatar-upload { display: inline-flex; gap: 8px; align-items: center; margin-top: 6px; }
+.avatar-upload input { display: none; }

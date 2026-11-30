@@ -5,15 +5,36 @@ services:
     name: chess-online
     runtime: node
     plan: free
+    region: ohio # same AWS region as the Neon project (us-east-2)
     branch: main
-    buildCommand: npm install
+    buildCommand: npm install && npm run build # build bundles the Neon Auth + Realtime browser code
     startCommand: npm start
     healthCheckPath: /
     autoDeploy: true # redeploy whenever main changes
     envVars:
       - key: NODE_VERSION
         value: "22"
-      # Neon Postgres connection string. Render asks for it when you create the
-      # service from this Blueprint. Leave it empty to run with guest play only.
-      - key: DATABASE_URL
+      # Neon services. Copy each value from .env.local (written by `neon deploy`)
+      # into Render's Environment tab, or paste them when Render asks while
+      # creating the service from this Blueprint. Leave them empty to run with
+      # guest play only. Never commit the values.
+      - key: DATABASE_URL # pooled: app queries
+        sync: false
+      - key: DATABASE_URL_UNPOOLED # direct: schema setup
+        sync: false
+      - key: NEON_AUTH_BASE_URL
+        sync: false
+      - key: NEON_AUTH_JWKS_URL
+        sync: false
+      - key: NEON_REALTIME_URL
+        sync: false
+      - key: NEON_REALTIME_SECRET
+        sync: false
+      - key: AWS_ACCESS_KEY_ID # Neon Object Storage (profile pictures)
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_ENDPOINT_URL_S3
+        sync: false
+      - key: AWS_REGION
         sync: false

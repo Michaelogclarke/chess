@@ -180,6 +180,8 @@
       const out = el('button', { className: 'nav-link plain' }, 'Log out');
       out.onclick = async () => {
         await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
+        // Also end the Neon Auth session, so the next login asks for the password again.
+        try { await (await import('/build/neon-auth.js')).signOut(); } catch {}
         location.reload();
       };
       right.append(out);
