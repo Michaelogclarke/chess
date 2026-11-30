@@ -9,7 +9,7 @@ Play chess online in the browser. Join an open game from the lobby, post your ow
 - **Ratings:** rated games update separate Bullet, Blitz, Rapid and Classical ratings using Glicko-2 (the system Lichess uses). A "?" marks a provisional rating that hasn't settled yet. Games that end before both players move don't count.
 - **Game history and profiles:** every finished game involving an account is saved, including variant games and games against Stockfish on the Analysis page. Log in partway through a casual game and it's saved to your account. Profiles show ratings, win/draw/loss records and recent games, and any saved game can be reopened and reviewed.
 - **Leaderboard** for each speed.
-- **Move review:** step through the game with ⏮ ◀ ▶ ⏭, the arrow keys, or by clicking a move. Works during a game too; touch the board or press "Back to the game" to return.
+- **Move review:** step through the game with the step buttons, the arrow keys, or by clicking a move. Works during a game too; touch the board or press "Back to the game" to return.
 - **Stockfish game review:** after a game ends, Stockfish analyses every move. You get each player's accuracy, brilliant moves (!!), inaccuracies (?!), mistakes (?) and blunders (??), an evaluation graph and bar, and an arrow showing the engine's best move. It runs in your browser, so it costs the server nothing, and it's locked during play so nobody can use it to cheat.
 - **Analysis board:** move pieces freely with Stockfish's top 3 lines, eval bar and arrows updating live. Load any PGN or FEN, or open a finished game from its review panel.
 - **Play vs Stockfish** at 8 levels, with take-backs.
@@ -26,7 +26,7 @@ Play chess online in the browser. Join an open game from the lobby, post your ow
 - **Coaching:** in casual games, invite a coach with a private link. They watch from your side and you both see each other's drawings live. Your opponent is told a coach is watching.
 - **GIF reactions:** build your own GIF collection from GIPHY or Tenor links and send them during games. Star one as your victory GIF and it plays when you win. Only GIPHY/Tenor images are accepted, and anyone can turn GIFs off.
 - **Draw offer limit:** 3 offers per player per game, and after one is declined you wait 10 moves before offering again.
-- **Settings (⚙):** 9 piece sets, 7 board colours, move sounds, premoves, blindfold mode (hides the pieces on your screen) and GIFs on/off. Saved in your browser.
+- **Settings (gear icon):** 9 piece sets, 7 board colours, move sounds, premoves, blindfold mode (hides the pieces on your screen) and GIFs on/off. Saved in your browser.
 
 - Moves sync live over WebSockets, and the server checks every move with [chess.js](https://github.com/jhlywa/chess.js), so nobody can cheat by editing their browser.
 - Optional clocks (3+2, 5+0, 10+0, 15+10, 30+0, or custom), run by the server.

@@ -773,3 +773,10 @@ a.btn.disabled { opacity: 0.5; pointer-events: none; }
 .opening-name { margin: 0; font-size: 0.85rem; color: var(--muted); }
 .credit { margin-top: 20px; }
 .credit a { color: inherit; }
+
+/* Monochrome SVG symbols (used instead of emoji so they look the same everywhere) */
+.icon { width: 1.1em; height: 1.1em; vertical-align: -0.2em; flex-shrink: 0; }
+.icon.fill { fill: currentColor; }
+.icon.line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.gear .icon { width: 1.25rem; height: 1.25rem; vertical-align: middle; }
+#reroll .icon { width: 1.35rem; height: 1.35rem; vertical-align: middle; }

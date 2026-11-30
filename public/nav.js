@@ -188,7 +188,8 @@
     nav.append(left);
 
     const right = el('div', { className: 'nav-right' });
-    const gear = el('button', { className: 'nav-link plain gear', title: 'Settings', ariaLabel: 'Settings' }, '⚙');
+    const gear = el('button', { className: 'nav-link plain gear', title: 'Settings', ariaLabel: 'Settings' });
+    gear.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M19.38 10.19 L22.35 10.22 L22.35 13.78 L19.38 13.81 L18.50 15.94 L20.57 18.06 L18.06 20.57 L15.94 18.50 L13.81 19.38 L13.78 22.35 L10.22 22.35 L10.19 19.38 L8.06 18.50 L5.94 20.57 L3.43 18.06 L5.50 15.94 L4.62 13.81 L1.65 13.78 L1.65 10.22 L4.62 10.19 L5.50 8.06 L3.43 5.94 L5.94 3.43 L8.06 5.50 L10.19 4.62 L10.22 1.65 L13.78 1.65 L13.81 4.62 L15.94 5.50 L18.06 3.43 L20.57 5.94 L18.50 8.06Z M15.2 12a3.2 3.2 0 1 0-6.4 0a3.2 3.2 0 1 0 6.4 0Z"/></svg>';
     gear.onclick = openSettings;
     right.append(gear);
     if (me.user) {

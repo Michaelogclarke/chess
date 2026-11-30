@@ -938,7 +938,7 @@ function renderReview() {
     comment.append(`Eval ${formatEval(ev)}`);
   } else if (review?.done && ply === 0) {
     comment.hidden = false; comment.className = 'comment';
-    comment.textContent = 'Use ◀ ▶ or the arrow keys to step through the moves. Click the graph to jump.';
+    comment.textContent = 'Use the step buttons or the arrow keys to move through the game. Click the graph to jump.';
   } else {
     comment.hidden = true;
   }
