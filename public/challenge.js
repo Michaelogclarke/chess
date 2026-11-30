@@ -90,7 +90,8 @@
           <button type="button" data-v="standard" class="on">Standard</button>
           <button type="button" data-v="hiddenqueen">Hidden Queen</button>
             <button type="button" data-v="hiddenqueen_nocheck">Hidden Queen (No Check)</button>
-          <button type="button" data-v="fog">Fog of War</button>
+          <button type="button" data-v="crazyhouse">Crazyhouse</button>
+            <button type="button" data-v="fog">Fog of War</button>
         </div>
         <h3>You play</h3>
         <div class="chips" data-group="color">
