@@ -121,3 +121,8 @@ test('opening library: search, practise any line, add it to your repertoire', as
   await p.waitForSelector('#line-list li');
   assert.match(await p.textContent('#line-list'), /Bayonet Attack \(B12\)/);
 });
+
+test('/openings is served without a redirect', async () => {
+  const res = await fetch(server.url + '/openings', { redirect: 'manual' });
+  assert.equal(res.status, 200);
+});

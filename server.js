@@ -35,7 +35,7 @@ app.use(compression()); // gzip pages, scripts and the opening library
 // Small JSON bodies everywhere, except opening-trainer progress (its own limit below).
 const smallJson = express.json({ limit: '10kb' });
 app.use((req, res, next) => (req.path === '/api/reps' ? next() : smallJson(req, res, next)));
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(path.join(__dirname, 'public'), { redirect: false }));
 // Serve chess.js to the browser so the client can show legal-move hints.
 app.get('/vendor/chess.js', (req, res) =>
   res.sendFile(require.resolve('chess.js/dist/esm/chess.js')));
