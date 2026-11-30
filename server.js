@@ -646,6 +646,17 @@ io.on('connection', (socket) => {
   socket.on('move', ({ from, to, promotion } = {}) => {
     if (!isPlayer() || game.status !== 'playing') return;
     if (game.chess.turn() !== color) return socket.emit('state', stateFor(game, socket.id));
+    if (game.variant === 'hiddenqueen' && game.status === 'playing') {
+      const verdict = variants.hiddenQueenCheckMove(game, color, { from, to, promotion: promotion || 'q' });
+      if (verdict === 'blocked') {
+        // The move would leave the king attacked by the hidden queen: refuse it and reveal the queen.
+        const opp = other(color);
+        game.hq[opp].revealed = true;
+        game.snaps.at(-1).hq = JSON.parse(JSON.stringify(game.hq));
+        socket.emit('variant-notice', `That move would leave your king in check from ${game.seats[opp].name}'s hidden queen on ${game.hq[opp].square}. It's now revealed. Make another move.`);
+        return broadcast(game);
+      }
+    }
     let move;
     try {
       move = game.chess.move({ from, to, promotion: promotion || 'q' });

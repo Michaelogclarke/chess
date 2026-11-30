@@ -136,7 +136,7 @@ socket.on('state', (s) => {
     for (const c of ['w', 'b']) {
       if (s.hq?.revealed?.[c] && !prevRevealed[c]) {
         const who = c === myColor ? 'Your' : `${s.players[c]?.name || NAME[c]}'s`;
-        window.showToast?.(`♛ ${who} hidden queen has been revealed on ${s.lastMove?.to || 'the board'}!`, 5000);
+        window.showToast?.(`♛ ${who} hidden queen has been revealed!`, 5000);
         window.playSound('notify');
       }
     }
@@ -1013,3 +1013,5 @@ $('coach-copy').onclick = async () => {
   $('coach-copy').textContent = 'Copied!';
   setTimeout(() => ($('coach-copy').textContent = 'Copy'), 1500);
 };
+
+socket.on('variant-notice', (text) => window.showToast?.(text, 8000));
