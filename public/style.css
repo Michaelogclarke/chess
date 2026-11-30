@@ -625,3 +625,81 @@ textarea { font: 0.9rem ui-monospace, monospace; color: var(--text); background:
   content: '♚'; position: absolute; top: 1%; right: 3%; z-index: 4;
   font-size: 3.4cqw; line-height: 1; color: #ffcf33; text-shadow: 0 0 2px #000, 0 0 4px #000; pointer-events: none;
 }
+
+/* ======================================================================
+   Polish pass: home hero, variant cards, focus states, nav, 404
+   ====================================================================== */
+
+/* Keyboard users can always see where they are. */
+:focus-visible { outline: 2px solid #9fd06b; outline-offset: 2px; border-radius: 6px; }
+button, a.btn, .chips button { transition: background-color 0.12s, border-color 0.12s, filter 0.12s, transform 0.06s; }
+button:active:not(:disabled), a.btn:active { transform: translateY(1px); }
+
+/* Nav: current page highlighted. */
+.nav-link.active { color: var(--text); font-weight: 600; }
+.site-nav .brand { display: inline-flex; align-items: center; gap: 6px; }
+.site-nav .brand img { width: 22px; height: 22px; }
+
+/* Home hero */
+.hero { display: flex; flex-wrap: wrap; gap: 20px 40px; align-items: flex-end; justify-content: space-between; }
+.hero h1 { margin: 0 0 6px; font-size: clamp(1.6rem, 3.2vw, 2.3rem); letter-spacing: -0.01em; }
+.hero .muted { margin: 0; }
+.quick-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.quick-actions > * { padding: 10px 16px; font-size: 1rem; }
+.quick-actions .primary span { opacity: 0.8; font-weight: 400; margin-left: 4px; }
+.identity { min-width: 240px; }
+.identity .name-field { width: 100%; }
+.signed-in { padding: 10px 14px; background: var(--panel); border-radius: var(--radius); }
+
+/* Create form */
+.create fieldset + fieldset { border-top: 1px solid #34312c; padding-top: 14px; }
+.color-chips button { display: inline-flex; align-items: center; gap: 6px; }
+.color-chips img { width: 22px; height: 22px; }
+.half-king { position: relative; width: 22px; height: 22px; display: inline-block; }
+.half-king::before, .half-king::after { content: ''; position: absolute; inset: 0; background: center / 22px 22px no-repeat; }
+.half-king::before { background-image: url(/pieces/cburnett/wK.svg); clip-path: inset(0 50% 0 0); }
+.half-king::after { background-image: url(/pieces/cburnett/bK.svg); clip-path: inset(0 0 0 50%); }
+
+.variant-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.variant-grid button {
+  display: grid; gap: 2px; text-align: left; padding: 9px 12px;
+  background: var(--panel-2); border: 1px solid #4a463f; border-radius: 10px;
+}
+.variant-grid button strong { font-size: 0.95rem; }
+.variant-grid button span { font-size: 0.78rem; color: var(--muted); }
+.variant-grid button.on { border-color: var(--accent); background: #34402a; box-shadow: inset 0 0 0 1px var(--accent); }
+.variant-grid button.on span { color: #cfe3b9; }
+@media (max-width: 380px) { .variant-grid { grid-template-columns: 1fr; } }
+
+/* Section cards: a little more breathing room and a clear header line. */
+.card h2 { font-size: 1.1rem; }
+.empty { color: var(--muted); }
+
+/* 404 page */
+.not-found { max-width: 520px; margin: 0 auto; padding: 80px 16px; text-align: center; }
+.not-found img { width: 96px; height: 96px; opacity: 0.85; }
+.not-found h1 { margin: 12px 0 6px; }
+.not-found .quick-actions { justify-content: center; }
+
+/* Polish fixes after review */
+.quick-actions > * { display: inline-flex; align-items: center; gap: 6px; line-height: 1.2; padding: 10px 16px; font-size: 1rem; border-radius: 8px; }
+.create fieldset + fieldset { border-top: 0; padding-top: 0; }
+.create fieldset { gap: 8px; }
+.color-chips { display: grid; grid-template-columns: repeat(3, 1fr); }
+.color-chips button { justify-content: center; }
+.variant-grid button { align-content: start; }
+@media (max-width: 560px) {
+  .quick-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .quick-actions > :first-child { grid-column: 1 / -1; justify-content: center; }
+  .quick-actions > * { justify-content: center; font-size: 0.95rem; padding: 10px 8px; }
+  .identity { width: 100%; }
+}
+/* Top players preview on the home page */
+.top-list { list-style: none; margin: 0; padding: 0; counter-reset: rank; }
+.top-list li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid #3b3832; counter-increment: rank; }
+.top-list li:first-child { border-top: 0; }
+.top-list li::before { content: counter(rank); width: 1.4em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.top-list a { flex: 1; font-weight: 600; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top-list .rt { font-variant-numeric: tabular-nums; font-weight: 700; }
+.section-head a { font-size: 0.85rem; color: var(--muted); }
+.quick-actions > a.btn, .quick-actions > button { display: inline-flex; align-items: center; justify-content: center; }

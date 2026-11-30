@@ -4,25 +4,35 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Chess Online</title>
+  <meta name="description" content="Play chess with friends: open games, challenges, ratings, variants and Stockfish analysis.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#1f1d1a">
   <link rel="stylesheet" href="/style.css">
   <script src="/nav.js"></script>
 </head>
 <body>
   <nav id="nav" class="site-nav"></nav>
   <main class="lobby">
-    <header class="lobby-head">
-      <div>
-        <h1>♞ Chess Online</h1>
-        <p class="muted">Join an open game, post your own, or send a private link to a friend.</p>
+    <header class="hero">
+      <div class="hero-text">
+        <h1>Play chess with your friends</h1>
+        <p class="muted">Join an open game, challenge someone who's online, or send a private link.</p>
+        <div class="quick-actions">
+          <button type="button" id="quick-game" class="primary">⚡ Quick game <span>10+0</span></button>
+          <a class="btn" href="/analysis#play">🤖 Play computer</a>
+          <a class="btn" href="/analysis">🔍 Analysis board</a>
+        </div>
       </div>
-      <p id="signed-in" class="signed-in" hidden></p>
-      <label class="name-field" id="name-field">
-        Your name
-        <span class="copy">
-          <input id="name" maxlength="20" autocomplete="nickname" spellcheck="false">
-          <button type="button" id="reroll" title="Random name" aria-label="Random name">🎲</button>
-        </span>
-      </label>
+      <div class="identity">
+        <p id="signed-in" class="signed-in" hidden></p>
+        <label class="name-field" id="name-field">
+          Playing as
+          <span class="copy">
+            <input id="name" maxlength="20" autocomplete="nickname" spellcheck="false">
+            <button type="button" id="reroll" title="Random name" aria-label="Random name">🎲</button>
+          </span>
+        </label>
+      </div>
     </header>
 
     <div class="lobby-grid">
@@ -34,6 +44,15 @@
         </div>
         <ul id="online-list" class="online-list"></ul>
         <p id="online-empty" class="muted empty">Nobody else is online right now.</p>
+      </section>
+
+      <section class="card" id="top-card" hidden>
+        <div class="section-head">
+          <h2>Top players · Blitz</h2>
+          <a href="/leaderboard">Full leaderboard</a>
+        </div>
+        <ol id="top-list" class="top-list"></ol>
+        <p id="top-empty" class="muted empty" hidden>No rated games yet. Log in and play a rated game to get on the board.</p>
       </section>
 
       <section class="card open-games">
@@ -57,8 +76,9 @@
             <button type="button" data-m="15" data-i="10">15+10</button>
             <button type="button" data-m="30" data-i="0">30+0</button>
             <button type="button" data-m="0" data-i="0">No clock</button>
+            <button type="button" id="custom-tc">Custom</button>
           </div>
-          <div class="row">
+          <div class="row" id="custom-row" hidden>
             <label>Minutes <input id="minutes" type="number" min="0" max="180" value="10"></label>
             <label>Increment (s) <input id="increment" type="number" min="0" max="60" value="0"></label>
           </div>
@@ -66,23 +86,23 @@
 
         <fieldset>
           <legend>Play as</legend>
-          <div class="chips" id="colors">
-            <button type="button" data-c="w">White</button>
-            <button type="button" data-c="random" class="on">Random</button>
-            <button type="button" data-c="b">Black</button>
+          <div class="chips color-chips" id="colors">
+            <button type="button" data-c="w"><img src="/pieces/cburnett/wK.svg" alt="">White</button>
+            <button type="button" data-c="random" class="on"><span class="half-king" aria-hidden="true"></span>Random</button>
+            <button type="button" data-c="b"><img src="/pieces/cburnett/bK.svg" alt="">Black</button>
           </div>
         </fieldset>
 
         <fieldset>
           <legend>Variant</legend>
-          <div class="chips" id="variant">
-            <button type="button" data-v="standard" class="on">Standard</button>
-            <button type="button" data-v="hiddenqueen">Hidden Queen</button>
-            <button type="button" data-v="hiddenqueen_nocheck">Hidden Queen (No Check)</button>
-            <button type="button" data-v="crazyhouse">Crazyhouse</button>
-            <button type="button" data-v="hiddenking">Hidden King</button>
-            <button type="button" data-v="hiddenking_swap">Hidden King (Swap)</button>
-            <button type="button" data-v="fog">Fog of War</button>
+          <div class="variant-grid" id="variant">
+            <button type="button" data-v="standard" class="on"><strong>Standard</strong><span>Normal chess</span></button>
+            <button type="button" data-v="crazyhouse"><strong>Crazyhouse</strong><span>Drop captured pieces</span></button>
+            <button type="button" data-v="hiddenqueen"><strong>Hidden Queen</strong><span>A pawn is secretly a queen</span></button>
+            <button type="button" data-v="hiddenqueen_nocheck"><strong>Hidden Queen</strong><span>No check · capture the king</span></button>
+            <button type="button" data-v="hiddenking"><strong>Hidden King</strong><span>Any piece is secretly the king</span></button>
+            <button type="button" data-v="hiddenking_swap"><strong>Hidden King</strong><span>Plus one king swap</span></button>
+            <button type="button" data-v="fog"><strong>Fog of War</strong><span>See only what your pieces see</span></button>
           </div>
           <p id="variant-help" class="muted small"></p>
         </fieldset>
@@ -159,7 +179,12 @@
       const b = e.target.closest('button'); if (!b) return;
       pick(e.currentTarget, b); fn(b);
     });
-    onChip('presets', (b) => { minutes.value = b.dataset.m; increment.value = b.dataset.i; });
+    onChip('presets', (b) => {
+      const custom = b.id === 'custom-tc';
+      document.getElementById('custom-row').hidden = !custom;
+      if (custom) { minutes.focus(); return; }
+      minutes.value = b.dataset.m; increment.value = b.dataset.i;
+    });
     onChip('colors', (b) => { color = b.dataset.c; });
     onChip('visibility', (b) => { visibility = b.dataset.v; showVisHelp(); });
     onChip('mode', (b) => { rated = b.dataset.r === '1'; showModeHelp(); });
@@ -178,6 +203,30 @@
         : "Just for fun. Your rating won't change.";
     }
 
+    // Top players preview (when accounts are on).
+    async function loadTopPlayers() {
+      try {
+        const res = await fetch('/api/leaderboard?category=blitz');
+        if (!res.ok) return;
+        const { players } = await res.json();
+        const list = document.getElementById('top-list');
+        list.innerHTML = '';
+        for (const p of players.slice(0, 5)) {
+          const li = document.createElement('li');
+          const a = document.createElement('a');
+          a.href = '/u/' + encodeURIComponent(p.username);
+          a.textContent = p.username;
+          const rt = document.createElement('span');
+          rt.className = 'rt';
+          rt.textContent = fmtRating(p);
+          li.append(a, rt);
+          list.appendChild(li);
+        }
+        document.getElementById('top-empty').hidden = players.length > 0;
+        document.getElementById('top-card').hidden = false;
+      } catch {}
+    }
+
     window.mePromise.then((m) => {
       me = m;
       if (me.user) {
@@ -191,11 +240,15 @@
         el.append(b);
       }
       showModeHelp();
+      if (me.accounts) loadTopPlayers();
       if (lastLobby) renderOpen(lastLobby);
     });
-    [minutes, increment].forEach((el) => el.addEventListener('input', () =>
-      document.querySelectorAll('#presets button').forEach((b) =>
-        b.classList.toggle('on', b.dataset.m === minutes.value && b.dataset.i === increment.value))));
+    // Typing a custom time keeps "Custom" selected unless it matches a preset.
+    [minutes, increment].forEach((el) => el.addEventListener('input', () => {
+      const match = [...document.querySelectorAll('#presets button[data-m]')]
+        .find((b) => b.dataset.m === minutes.value && b.dataset.i === increment.value);
+      document.querySelectorAll('#presets button').forEach((b) => b.classList.toggle('on', b === (match || document.getElementById('custom-tc'))));
+    }));
 
     function showVisHelp() {
       document.getElementById('vis-help').textContent = visibility === 'public'
@@ -204,21 +257,37 @@
     }
     showVisHelp();
 
+    async function createGame(opts) {
+      const res = await fetch('/api/games', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: nameEl.value.trim(), ...opts }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Server error');
+      const { id, token } = await res.json();
+      store.set('chess-token-' + id, token);
+      location.href = '/g/' + id + '#t=' + token;
+    }
+
+    // Quick game: a public 10+0 standard game with random colours.
+    document.getElementById('quick-game').onclick = async (e) => {
+      e.currentTarget.disabled = true;
+      try {
+        await createGame({ minutes: 10, increment: 0, color: 'random', isPublic: true, rated: false, variant: 'standard' });
+      } catch (err) {
+        e.currentTarget.disabled = false;
+        const el = document.getElementById('err');
+        el.textContent = 'Could not create game: ' + err.message; el.hidden = false;
+      }
+    };
+
     document.getElementById('create').addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
-        const res = await fetch('/api/games', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            minutes: minutes.value, increment: increment.value, color,
-            isPublic: visibility === 'public', name: nameEl.value.trim(), rated, variant,
-          }),
+        await createGame({
+          minutes: minutes.value, increment: increment.value, color,
+          isPublic: visibility === 'public', rated, variant,
         });
-        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Server error');
-        const { id, token } = await res.json();
-        store.set('chess-token-' + id, token);
-        location.href = '/g/' + id + '#t=' + token;
       } catch (err) {
         const el = document.getElementById('err');
         el.textContent = 'Could not create game: ' + err.message; el.hidden = false;

@@ -524,6 +524,12 @@ app.get('/leaderboard', page('leaderboard.html'));
 app.get('/u/:username', page('profile.html'));
 app.get('/analysis', page('analysis.html'));
 
+// Anything else: a friendly 404 page (API calls get JSON).
+app.use((req, res, next) => {
+  if (req.method !== 'GET' || req.path.startsWith('/api/')) return next();
+  res.status(404).sendFile(path.join(__dirname, 'public', '404.html'));
+});
+
 app.use('/api', (err, req, res, next) => {
   console.error(err);
   res.status(500).json({ error: 'Something went wrong on the server.' });

@@ -188,8 +188,15 @@ function syncPositions() {
   if (viewPly !== null && viewPly >= positions.length - 1) viewPly = null;
 }
 socket.on('error-msg', (msg) => {
+  // e.g. the game has expired: show a clear message with a way back.
   $('status').textContent = msg;
   boardEl.innerHTML = '';
+  const back = document.createElement('a');
+  back.className = 'btn primary small-btn';
+  back.href = '/';
+  back.textContent = 'Back to the lobby';
+  $('status').append(document.createElement('br'), back);
+  document.querySelectorAll('.side .btns button').forEach((b) => { b.hidden = true; });
 });
 socket.on('disconnect', () => {
   if (state) $('status').textContent = 'Connection lost. Reconnecting…';

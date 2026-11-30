@@ -65,6 +65,7 @@ try {
   else if (hash.get('fen')) loadMoves([], hash.get('fen'));
   if (hash.get('flip') === '1') orientation = 'b';
 } catch {}
+const openPlayTab = location.hash === '#play';
 
 // ---------- drawing ----------
 function squares() {
@@ -493,3 +494,6 @@ $('vs-resign').onclick = async () => {
   status.classList.add('over');
   await saveVsGame(true);
 };
+
+// /analysis#play (from the home page) opens straight onto "Play vs Stockfish".
+if (openPlayTab) showTab('play');

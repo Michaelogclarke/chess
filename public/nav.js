@@ -166,9 +166,15 @@
     const me = await window.mePromise;
     nav.innerHTML = '';
     const left = el('div', { className: 'nav-left' });
-    left.append(el('a', { href: '/', className: 'brand' }, '♞ Chess Online'));
-    left.append(el('a', { href: '/analysis', className: 'nav-link' }, 'Analysis'));
-    if (me.accounts) left.append(el('a', { href: '/leaderboard', className: 'nav-link' }, 'Leaderboard'));
+    const brand = el('a', { href: '/', className: 'brand' });
+    brand.append(el('img', { src: '/favicon.svg', alt: '' }), 'Chess Online');
+    left.append(brand);
+    // Highlight the page you're on.
+    const here = location.pathname;
+    const link = (href, text, active) => el('a', { href, className: 'nav-link' + (active ? ' active' : '') }, text);
+    left.append(link('/', 'Play', here === '/' || here.startsWith('/g/')));
+    left.append(link('/analysis', 'Analysis', here === '/analysis'));
+    if (me.accounts) left.append(link('/leaderboard', 'Leaderboard', here === '/leaderboard'));
     nav.append(left);
 
     const right = el('div', { className: 'nav-right' });
