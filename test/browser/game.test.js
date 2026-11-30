@@ -117,3 +117,16 @@ test('pieces animate unless animation is off', async () => {
   await h.waitMoves(b, 1);
   assert.equal(await b.evaluate(() => document.getAnimations().filter((x) => x.effect?.target?.classList?.contains('pc')).length), 0);
 });
+
+test('GIF reactions: only GIPHY/Tenor links, shown to the opponent', async () => {
+  const { a, b } = await h.startGame(browser, server.url);
+  await h.move(a, 'e2', 'e4');
+  await a.waitForSelector('#gif-btn:not([hidden])');
+  await a.click('#gif-btn');
+  await a.fill('#gif-url', 'https://example.com/x.gif'); await a.click('#gif-add button');
+  assert.match(await a.textContent('#gif-err'), /GIPHY or Tenor/);
+  await a.fill('#gif-url', 'https://giphy.com/gifs/cat-funny-JIX9t2j0ZTN9S'); await a.click('#gif-add button');
+  await a.click('.gif-cell img');
+  await b.waitForSelector('#gif-pop-top:not([hidden]) img');
+  assert.equal(await b.getAttribute('#gif-pop-top img', 'src'), 'https://media.giphy.com/media/JIX9t2j0ZTN9S/giphy.gif');
+});

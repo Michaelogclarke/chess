@@ -2,6 +2,10 @@
 // board, handles clicks/drags, and sends move requests.
 import { Chess } from '/vendor/chess.js';
 import { animateMove, snapshotPieces } from '/anim.js';
+import { setupGifs } from '/game/gifs.js';
+import { setupChat } from '/game/chat.js';
+import { setupClaim } from '/game/claim.js';
+import { setupCaptured } from '/game/captured.js';
 import {
   buildPositions, analysePositions, classifyMoves, summary, winPct, formatEval, LABELS,
 } from '/review.js';
@@ -1014,96 +1018,6 @@ function renderGraph() {
 }
 window.addEventListener('resize', () => { if (review?.evals?.length && !$('graph').hidden) renderGraph(); });
 
-// ---------- GIF reactions ----------
-const GIF_KEY = 'chess-gifs';
-function loadGifs() {
-  try { return { list: [], victory: null, ...JSON.parse(localStorage.getItem(GIF_KEY) || '{}') }; } catch { return { list: [], victory: null }; }
-}
-function saveGifs(g) { try { localStorage.setItem(GIF_KEY, JSON.stringify(g)); } catch {} }
-
-// Turn a GIPHY page link into its image link; pass direct image links through.
-function normalizeGif(raw) {
-  let u;
-  try { u = new URL(raw.trim()); } catch { return null; }
-  if (u.protocol !== 'https:') return null;
-  if (/(^|\.)giphy\.com$/.test(u.hostname) && !/^(media\d?|i)\./.test(u.hostname)) {
-    const id = u.pathname.split('/').filter(Boolean).pop()?.split('-').pop();
-    return id && /^[A-Za-z0-9]+$/.test(id) ? `https://media.giphy.com/media/${id}/giphy.gif` : null;
-  }
-  if (/^(media\d?\.giphy\.com|i\.giphy\.com|media\.tenor\.com|c\.tenor\.com)$/.test(u.hostname) && /\.(gif|webp)$/i.test(u.pathname)) {
-    return u.origin + u.pathname;
-  }
-  return null;
-}
-
-function renderGifPanel() {
-  const g = loadGifs();
-  const grid = $('gif-grid');
-  grid.innerHTML = '';
-  for (const url of g.list) {
-    const cell = document.createElement('div');
-    cell.className = 'gif-cell';
-    const img = document.createElement('img');
-    img.src = url; img.alt = 'GIF'; img.loading = 'lazy';
-    img.onclick = () => { socket.emit('gif', { url }); $('gif-panel').hidden = true; };
-    const star = document.createElement('button');
-    star.className = 'gif-star' + (g.victory === url ? ' on' : '');
-    star.textContent = '★';
-    star.title = g.victory === url ? 'Your victory GIF' : 'Make this your victory GIF';
-    star.onclick = () => { const x = loadGifs(); x.victory = x.victory === url ? null : url; saveGifs(x); renderGifPanel(); };
-    const del = document.createElement('button');
-    del.className = 'gif-del';
-    del.textContent = '✕';
-    del.title = 'Remove';
-    del.onclick = () => { const x = loadGifs(); x.list = x.list.filter((v) => v !== url); if (x.victory === url) x.victory = null; saveGifs(x); renderGifPanel(); };
-    cell.append(img, star, del);
-    grid.appendChild(cell);
-  }
-  $('gif-empty').hidden = g.list.length > 0;
-}
-
-$('gif-btn').onclick = () => { $('gif-panel').hidden = !$('gif-panel').hidden; if (!$('gif-panel').hidden) renderGifPanel(); };
-$('gif-close').onclick = () => { $('gif-panel').hidden = true; };
-$('gif-add').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const url = normalizeGif($('gif-url').value);
-  $('gif-err').hidden = !!url;
-  if (!url) { $('gif-err').textContent = "That doesn't look like a GIPHY or Tenor GIF link."; return; }
-  const g = loadGifs();
-  if (!g.list.includes(url)) g.list.unshift(url);
-  g.list = g.list.slice(0, 40);
-  saveGifs(g);
-  $('gif-url').value = '';
-  renderGifPanel();
-});
-
-const gifTimers = {};
-socket.on('gif', ({ color, url }) => {
-  if (color !== myColor && !window.settings.get('gifs')) return;
-  const where = color === orientation() ? 'bottom' : 'top';
-  const el = $('gif-pop-' + where);
-  el.innerHTML = '';
-  const img = document.createElement('img');
-  img.src = url; img.alt = 'GIF reaction';
-  el.appendChild(img);
-  el.hidden = false;
-  clearTimeout(gifTimers[where]);
-  gifTimers[where] = setTimeout(() => { el.hidden = true; el.innerHTML = ''; }, 5000);
-});
-socket.on('gif-error', (msg) => { $('gif-err').textContent = msg; $('gif-err').hidden = false; });
-
-// Victory GIF: sent once when you win.
-let victorySentFor = null;
-function maybeVictoryGif() {
-  if (!state || state.status !== 'over' || !myColor) return;
-  const won = (state.result === '1-0' && myColor === 'w') || (state.result === '0-1' && myColor === 'b');
-  const key = positionsKey + state.result;
-  if (!won || victorySentFor === key || !state.moves.length) return;
-  victorySentFor = key;
-  const v = loadGifs().victory;
-  if (v) socket.emit('gif', { url: v });
-}
-
 $('coach-btn').onclick = () => socket.emit('coach:invite');
 $('coach-copy').onclick = async () => {
   try { await navigator.clipboard.writeText($('coach-link').value); } catch { $('coach-link').select(); document.execCommand('copy'); }
@@ -1140,92 +1054,17 @@ function renderPockets() {
 
 $('swap-btn').onclick = () => { swapMode = !swapMode; selected = null; render(); };
 
-// ---------- opponent left: claim the win or a draw ----------
-function renderClaim(show) {
-  let box = $('claim');
-  if (!show) { if (box) { box.hidden = true; delete box.dataset.dismissed; } return; }
-  if (!box) {
-    box = document.createElement('div');
-    box.id = 'claim';
-    box.className = 'card offer';
-    box.innerHTML = `<span>Your opponent has been gone for over a minute.</span>
-      <div class="btns"><button class="primary" data-k="win">Claim victory</button><button data-k="draw">Call it a draw</button>
-      <button data-k="wait">Keep waiting</button></div>`;
-    box.addEventListener('click', (e) => {
-      const k = e.target.closest('button')?.dataset.k;
-      if (k === 'wait') { box.hidden = true; box.dataset.dismissed = '1'; }
-      else if (k) socket.emit('claim', k);
-    });
-    $('status').after(box);
-  }
-  if (box.dataset.dismissed) return;
-  box.hidden = false;
-}
-
-// ---------- captured pieces and material balance ----------
-// Worked out from the position being shown: whatever is missing from each
-// side's starting set was captured by the other side.
-const START_SET = { p: 8, n: 2, b: 2, r: 2, q: 1 };
-const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9 };
-function renderCaptured(board) {
-  const off = ['crazyhouse', 'fog'].includes(state.variant);
-  const count = { w: { p: 0, n: 0, b: 0, r: 0, q: 0 }, b: { p: 0, n: 0, b: 0, r: 0, q: 0 } };
-  let material = { w: 0, b: 0 };
-  for (const p of board.board().flat()) {
-    if (!p || p.type === 'k') continue;
-    count[p.color][p.type]++;
-    material[p.color] += VALUE[p.type];
-  }
-  const bottom = orientation(), top = bottom === 'w' ? 'b' : 'w';
-  for (const [id, c] of [['top-player', top], ['bottom-player', bottom]]) {
-    const el = $(id).querySelector('.captured');
-    el.innerHTML = '';
-    if (off) continue;
-    const them = c === 'w' ? 'b' : 'w';
-    // Pieces this player has taken, cheapest first (promotions can push a count above the start set).
-    for (const t of ['p', 'n', 'b', 'r', 'q']) {
-      for (let i = 0; i < Math.max(0, START_SET[t] - count[them][t]); i++) {
-        const img = document.createElement('img');
-        img.src = pieceUrl(them, t);
-        img.alt = '';
-        el.appendChild(img);
-      }
-    }
-    const lead = material[c] - material[them];
-    if (lead > 0) el.insertAdjacentHTML('beforeend', `<span class="lead">+${lead}</span>`);
-  }
-}
-
-// ---------- in-game chat ----------
-let chatLog = [];
-function renderChat() {
-  const box = $('chat');
-  const show = !!window.settings.get('chat') && state && (myColor || chatLog.length) && !state.archived;
-  box.hidden = !show;
-  if (!show) return;
-  // Spectators read along; only the players can write.
-  $('chat-form').hidden = $('quick-chat').hidden = !myColor;
-  const ol = $('chat-log');
-  ol.innerHTML = '';
-  for (const m of chatLog) {
-    const li = document.createElement('li');
-    li.className = m.color === myColor ? 'mine' : '';
-    const who = document.createElement('strong');
-    who.textContent = (m.color === myColor ? 'You' : m.name) + ': ';
-    li.append(who, m.text); // text only: never HTML
-    ol.appendChild(li);
-  }
-  ol.hidden = !chatLog.length;
-  ol.scrollTop = ol.scrollHeight;
-}
-socket.on('chat-history', (msgs) => { chatLog = msgs || []; renderChat(); });
-socket.on('chat', (m) => {
-  chatLog = [...chatLog, m].slice(-50);
-  if (m.color !== myColor && window.settings.get('chat')) window.playSound('notify');
-  renderChat();
-});
-socket.on('chat-error', (msg) => window.showToast?.(msg, 3000));
-const sendChat = (text) => { if (text.trim()) socket.emit('chat', text); };
-$('chat-form').addEventListener('submit', (e) => { e.preventDefault(); sendChat($('chat-input').value); $('chat-input').value = ''; });
-$('quick-chat').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) sendChat(b.textContent); });
-document.addEventListener('settings-change', (e) => { if (e.detail.key === 'chat') renderChat(); });
+// ---------- feature modules (public/game/) ----------
+// They read the live game state through these getters.
+const ctx = {
+  get state() { return state; },
+  get myColor() { return myColor; },
+  get positionsKey() { return positionsKey; },
+  socket,
+  orientation,
+  pieceUrl,
+};
+const { maybeVictoryGif } = setupGifs(ctx);
+const { renderChat } = setupChat(ctx);
+const { renderClaim } = setupClaim(ctx);
+const { renderCaptured } = setupCaptured(ctx);
