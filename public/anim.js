@@ -23,22 +23,28 @@ export function snapshotPieces(boardEl) {
   return out;
 }
 
-function fadeOut(boardEl, square, image, ms) {
+// The slide in progress, so it can carry on if the board is redrawn mid-move
+// (e.g. when the server confirms the move a few milliseconds later).
+let current = null; // { move, before, start, ms }
+
+function fadeOut(boardEl, square, image, ms, elapsed = 0) {
   const sq = boardEl.querySelector(`[data-sq="${square}"]`);
   if (!sq || !image) return;
   const ghost = document.createElement('span');
   ghost.className = 'pc captured-ghost';
   ghost.style.backgroundImage = image;
   sq.appendChild(ghost);
-  ghost.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(0.85)' }], { duration: ms, easing: 'ease-in' })
-    .onfinish = () => ghost.remove();
+  const anim = ghost.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(0.85)' }], { duration: ms, easing: 'ease-in' });
+  anim.currentTime = elapsed;
+  anim.onfinish = () => ghost.remove();
 }
 
 // move: { from, to, san, color }. A drop (from null) pops in; anything with
 // no visible start (e.g. a hidden Fog of War move) is skipped. `before` (from
 // snapshotPieces) lets a captured piece fade out where it stood.
-export function animateMove(boardEl, move, before) {
-  const ms = animationMs();
+export function animateMove(boardEl, move, before, elapsed = 0) {
+  const ms = elapsed ? current.ms : animationMs();
+  if (!elapsed) current = ms ? { move, before, start: performance.now(), ms } : null;
   if (!ms || !move || !move.to || move.from === move.to) return;
   if (move.san === '•••') return;
   const slides = [];
@@ -49,16 +55,17 @@ export function animateMove(boardEl, move, before) {
   const square = (sq) => boardEl.querySelector(`[data-sq="${sq}"]`);
   if (!move.from) {
     const pc = square(move.to)?.querySelector('.pc');
-    pc?.animate([{ transform: 'scale(0.55)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: ms, easing: 'ease-out' });
+    const pop = pc?.animate([{ transform: 'scale(0.55)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: ms, easing: 'ease-out' });
+    if (pop) pop.currentTime = elapsed;
     return;
   }
   // Captures: the piece on the target square, or the pawn taken en passant.
   if (before && move.from) {
     const moving = before.get(move.from);
-    if (before.has(move.to) && before.get(move.to) !== moving) fadeOut(boardEl, move.to, before.get(move.to), ms);
+    if (before.has(move.to) && before.get(move.to) !== moving) fadeOut(boardEl, move.to, before.get(move.to), ms, elapsed);
     else if (/\/[wb]P\.svg/.test(moving || '') && move.from[0] !== move.to[0]) {
       const passed = move.to[0] + move.from[1]; // en passant: the pawn beside
-      if (before.has(passed) && !boardEl.querySelector(`[data-sq="${passed}"] .pc`)) fadeOut(boardEl, passed, before.get(passed), ms);
+      if (before.has(passed) && !boardEl.querySelector(`[data-sq="${passed}"] .pc`)) fadeOut(boardEl, passed, before.get(passed), ms, elapsed);
     }
   }
   for (const { from, to } of slides) {
@@ -71,6 +78,16 @@ export function animateMove(boardEl, move, before) {
     const anim = pc.animate(
       [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
       { duration: ms, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' });
+    anim.currentTime = elapsed;
     anim.onfinish = anim.oncancel = () => pc.classList.remove('moving');
   }
+}
+
+// After redrawing the board for the same position, carry on any slide that
+// hadn't finished, from where it had got to.
+export function continueAnimation(boardEl) {
+  if (!current) return;
+  const elapsed = performance.now() - current.start;
+  if (elapsed >= current.ms) { current = null; return; }
+  animateMove(boardEl, current.move, current.before, Math.max(1, elapsed));
 }

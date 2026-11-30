@@ -3,7 +3,7 @@
 import { Chess } from '/vendor/chess.js';
 import { winPct } from '/review.js';
 import { Engine } from '/engine.js';
-import { animateMove, snapshotPieces } from '/anim.js';
+import { animateMove, snapshotPieces, continueAnimation } from '/anim.js';
 
 const $ = (id) => document.getElementById(id);
 const boardEl = $('board');
@@ -120,6 +120,8 @@ function render() {
   if (!skipAnimation && line[ply] && ply === animPly + 1 && line[ply].fen !== animFen) {
     const prev = line[ply - 1] && new Chess(line[ply - 1].fen);
     animateMove(boardEl, { from: line[ply].from, to: line[ply].to, san: line[ply].san, color: prev?.turn() }, piecesBefore);
+  } else if (ply === animPly && line[ply]?.fen === animFen) {
+    continueAnimation(boardEl); // redrawn mid-slide (e.g. Stockfish started thinking)
   }
   skipAnimation = false;
   animPly = ply;

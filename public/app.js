@@ -1,7 +1,7 @@
 // Game page client. The server is the source of truth; this file draws the
 // board, handles clicks/drags, and sends move requests.
 import { Chess } from '/vendor/chess.js';
-import { animateMove, snapshotPieces } from '/anim.js';
+import { animateMove, snapshotPieces, continueAnimation } from '/anim.js';
 import { setupGifs } from '/game/gifs.js';
 import { setupChat } from '/game/chat.js';
 import { setupClaim } from '/game/claim.js';
@@ -289,6 +289,8 @@ function render() {
   const gameKey = `${state.id}|${positions[0]?.fen}`;
   if (!skipAnimation && gameKey === animGameKey && ply === animPly + 1) {
     animateMove(boardEl, positions[ply]?.move || lastMove, piecesBefore);
+  } else if (gameKey === animGameKey && ply === animPly) {
+    continueAnimation(boardEl); // redrawn mid-slide (e.g. server confirmed the move)
   }
   skipAnimation = false;
   animGameKey = gameKey;

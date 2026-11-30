@@ -112,8 +112,11 @@ test('board colours: a1 dark, h1 light, queens on their own colour', async () =>
 test('pieces animate unless animation is off', async () => {
   const { a, b } = await h.startGame(browser, server.url, {}, { a: { settings: { animation: 'slow' } } });
   await h.move(a, 'e2', 'e4');
-  const running = await a.evaluate(() => document.getAnimations().filter((x) => x.effect?.target?.classList?.contains('pc')).length);
-  assert.ok(running >= 1);
+  const running = () => a.evaluate(() => document.getAnimations().filter((x) => x.effect?.target?.classList?.contains('pc')).length);
+  assert.ok((await running()) >= 1);
+  // Still sliding after the server has confirmed the move and the board was redrawn.
+  await a.waitForTimeout(120);
+  assert.ok((await running()) >= 1, 'animation survives the redraw');
   await h.waitMoves(b, 1);
   assert.equal(await b.evaluate(() => document.getAnimations().filter((x) => x.effect?.target?.classList?.contains('pc')).length), 0);
 });
