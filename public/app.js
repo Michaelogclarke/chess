@@ -357,7 +357,7 @@ function renderPanel() {
     else if (!myColor) text = 'Spectating · ' + text;
     // Looking back through the moves: show that instead of whose turn it is
     // (the "back to the game" button below the moves still says that).
-    if (viewPly !== null) text = `Viewing move ${viewPly} of ${positions.length - 1}`;
+    if (viewPly !== null) text = viewPly === 0 ? 'Viewing the starting position' : `Viewing move ${viewPly} of ${positions.length - 1}`;
   }
   $('status').textContent = text;
   $('status').classList.toggle('over', state.status === 'over');

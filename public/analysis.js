@@ -161,6 +161,8 @@ function renderStatus(c) {
   else if (c.isInsufficientMaterial()) text = 'Draw by insufficient material.';
   else if (c.isThreefoldRepetition()) text = 'Draw by threefold repetition.';
   else if (c.isDraw()) text = 'Draw.';
+  // Against Stockfish, looking back through the moves: say so, not whose turn it is.
+  else if (vs && ply < line.length - 1) text = ply === 0 ? 'Viewing the starting position' : `Viewing move ${ply} of ${line.length - 1}`;
   else if (vs) text = thinking ? 'Stockfish is thinking…' : c.turn() === vs.color ? 'Your move' : '';
   $('status').hidden = !text;
   $('status').textContent = text;

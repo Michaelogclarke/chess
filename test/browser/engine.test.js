@@ -33,4 +33,12 @@ test('play against Stockfish: it replies to your move', async () => {
   await p.click('#vs-start');
   await p.click('[data-sq=e2]'); await p.click('[data-sq=e4]');
   await p.waitForFunction(() => document.querySelectorAll('#moves .mv').length === 2, null, { timeout: 30000 });
+  await p.waitForFunction(() => document.getElementById('status').textContent === 'Your move');
+  // Looking back shows which move you're viewing, not "Your move".
+  await p.keyboard.press('ArrowLeft');
+  assert.equal(await p.textContent('#status'), 'Viewing move 1 of 2');
+  await p.keyboard.press('Home');
+  assert.equal(await p.textContent('#status'), 'Viewing the starting position');
+  await p.keyboard.press('End');
+  assert.equal(await p.textContent('#status'), 'Your move');
 });
