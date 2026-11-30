@@ -91,6 +91,8 @@
           <button type="button" data-v="hiddenqueen">Hidden Queen</button>
             <button type="button" data-v="hiddenqueen_nocheck">Hidden Queen (No Check)</button>
           <button type="button" data-v="crazyhouse">Crazyhouse</button>
+            <button type="button" data-v="hiddenking">Hidden King</button>
+            <button type="button" data-v="hiddenking_swap">Hidden King (Swap)</button>
             <button type="button" data-v="fog">Fog of War</button>
         </div>
         <h3>You play</h3>

@@ -80,6 +80,8 @@
             <button type="button" data-v="hiddenqueen">Hidden Queen</button>
             <button type="button" data-v="hiddenqueen_nocheck">Hidden Queen (No Check)</button>
             <button type="button" data-v="crazyhouse">Crazyhouse</button>
+            <button type="button" data-v="hiddenking">Hidden King</button>
+            <button type="button" data-v="hiddenking_swap">Hidden King (Swap)</button>
             <button type="button" data-v="fog">Fog of War</button>
           </div>
           <p id="variant-help" class="muted small"></p>
@@ -146,6 +148,8 @@
       hiddenqueen: 'You keep your queen, and secretly pick one pawn to be a second, hidden queen. It looks like a pawn to your opponent until it moves like a queen.',
       hiddenqueen_nocheck: "Hidden Queen without check: nothing is announced and any move is allowed, even walking into danger. If a secret queen is aiming at a king, it can simply capture it. Capture the king to win.",
       crazyhouse: 'Pieces you capture join your side. On your turn, move a piece or drop one from your pocket onto any empty square (pawns not on the first or last rank).',
+      hiddenking: "No kings on the board. Each player secretly picks one of their pieces as their king; capture your opponent's to win. No check.",
+      hiddenking_swap: 'Hidden King, plus once per game (as your move) you can make another of your pieces your king. It becomes a visible king that moves only like a king.',
       fog: "You only see squares your pieces can reach. There's no check: capture the king to win.",
     };
     let me = { accounts: false, user: null };
