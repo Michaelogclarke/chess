@@ -3,6 +3,7 @@
 import { Chess } from '/vendor/chess.js';
 import { winPct } from '/review.js';
 import { Engine } from '/engine.js';
+import { animateMove } from '/anim.js';
 
 const $ = (id) => document.getElementById(id);
 const boardEl = $('board');
@@ -20,6 +21,7 @@ let lines = []; // live engine lines for the shown position, by multipv
 let liveFen = null;
 let vs = null; // { color, level } while playing the computer
 let thinking = false;
+let animPly = -1, animFen = null, skipAnimation = false;
 
 // Difficulty levels: Stockfish "Skill Level" plus a depth and time cap.
 const LEVELS = [
@@ -112,6 +114,15 @@ function render() {
   const label = (col) => (vs ? (col === vs.color ? 'You' : `Stockfish level ${vs.level + 1}`) : col === 'w' ? 'White' : 'Black');
   $('top-player').querySelector('.name').textContent = label(top);
   $('bottom-player').querySelector('.name').textContent = label(bottom);
+
+  // Slide the piece when stepping exactly one move forward.
+  if (!skipAnimation && line[ply] && ply === animPly + 1 && line[ply].fen !== animFen) {
+    const prev = line[ply - 1] && new Chess(line[ply - 1].fen);
+    animateMove(boardEl, { from: line[ply].from, to: line[ply].to, san: line[ply].san, color: prev?.turn() });
+  }
+  skipAnimation = false;
+  animPly = ply;
+  animFen = line[ply].fen;
 
   renderMoves();
   renderStatus(c);
@@ -356,7 +367,7 @@ boardEl.addEventListener('pointerup', (e) => {
   drag = null;
   ghost.remove();
   const to = squareAt(e.clientX, e.clientY);
-  if (moved && to && to !== from) return attempt(from, to);
+  if (moved && to && to !== from) { skipAnimation = true; return attempt(from, to); }
   if (!moved && was) selected = null;
   render();
 });

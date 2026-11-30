@@ -1,6 +1,7 @@
 // Game page client. The server is the source of truth; this file draws the
 // board, handles clicks/drags, and sends move requests.
 import { Chess } from '/vendor/chess.js';
+import { animateMove } from '/anim.js';
 import {
   buildPositions, analysePositions, classifyMoves, summary, winPct, formatEval, LABELS,
 } from '/review.js';
@@ -275,11 +276,24 @@ function render() {
     boardEl.appendChild(el);
   });
 
+  // Slide the piece when the shown position is exactly one move on from the
+  // last one drawn (a new move, or stepping forward through the game).
+  const ply = shownPly();
+  const gameKey = `${state.id}|${positions[0]?.fen}`;
+  if (!skipAnimation && gameKey === animGameKey && ply === animPly + 1) {
+    animateMove(boardEl, positions[ply]?.move || lastMove);
+  }
+  skipAnimation = false;
+  animGameKey = gameKey;
+  animPly = ply;
+
   renderPanel();
   renderClocks();
   renderReview();
   renderShapes();
 }
+let animGameKey = null, animPly = -1;
+let skipAnimation = false; // a piece you dragged is already where it belongs
 
 function renderPanel() {
   const bottom = orientation(), top = bottom === 'w' ? 'b' : 'w';
@@ -681,7 +695,7 @@ function endDrag(e) {
   drag = null;
   ghost.remove();
   const to = e && squareAt(e.clientX, e.clientY);
-  if (moved && to && to !== from) return myTurn() ? tryMove(from, to) : setPremove(from, to);
+  if (moved && to && to !== from) { skipAnimation = myTurn(); return myTurn() ? tryMove(from, to) : setPremove(from, to); }
   if (!moved && wasSelected) selected = null; // clicking a selected piece deselects it
   render();
 }

@@ -18,7 +18,7 @@
     coral: ['#f3e0d2', '#d08770'],
     ice: ['#eef6fb', '#7fa7c4'],
   };
-  const DEFAULTS = { pieces: 'cburnett', board: 'green', blindfold: false, sounds: true, premoves: true, gifs: true };
+  const DEFAULTS = { pieces: 'cburnett', board: 'green', blindfold: false, sounds: true, premoves: true, gifs: true, animation: 'normal' };
   let settings = { ...DEFAULTS };
   try { settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('chess-settings') || '{}') }; } catch {}
   if (!PIECE_SETS.includes(settings.pieces)) settings.pieces = DEFAULTS.pieces;
@@ -133,6 +133,9 @@
         <div class="board-grid">${Object.entries(BOARDS).map(([name, [l, d]]) => `
           <button type="button" class="board-opt ${name === settings.board ? 'on' : ''}" data-board="${name}" title="${name}"
             style="background: conic-gradient(${d} 0 25%, ${l} 0 50%, ${d} 0 75%, ${l} 0)"><span>${name}</span></button>`).join('')}</div>
+        <h3>Piece animation</h3>
+        <div class="chips" id="anim-speed">${[['none', 'None'], ['fast', 'Fast'], ['normal', 'Normal'], ['slow', 'Slow']].map(([v, label]) => `
+          <button type="button" data-anim="${v}" class="${settings.animation === v ? 'on' : ''}">${label}</button>`).join('')}</div>
         <h3>Play</h3>
         ${toggle('premoves', 'Premoves', 'Queue a move while your opponent is thinking.')}
         ${toggle('sounds', 'Sounds', 'Move, capture and check sounds.')}
@@ -146,6 +149,10 @@
     dlg.querySelectorAll('[data-board]').forEach((b) => (b.onclick = () => {
       window.settings.set('board', b.dataset.board);
       dlg.querySelectorAll('[data-board]').forEach((x) => x.classList.toggle('on', x === b));
+    }));
+    dlg.querySelectorAll('[data-anim]').forEach((b) => (b.onclick = () => {
+      window.settings.set('animation', b.dataset.anim);
+      dlg.querySelectorAll('[data-anim]').forEach((x) => x.classList.toggle('on', x === b));
     }));
     dlg.querySelectorAll('[data-key]').forEach((i) => (i.onchange = () => window.settings.set(i.dataset.key, i.checked)));
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }); // click backdrop to close
