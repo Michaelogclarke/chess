@@ -217,8 +217,79 @@ function seatInfo(game, c) {
   };
 }
 
+// ---------- keeping live games across restarts ----------
+// Every change marks the game dirty; dirty games are written to Postgres
+// every couple of seconds and on shutdown, and reloaded on startup.
+const dirty = new Set();
+function serializeGame(game) {
+  const seat = (s) => s && { token: s.token, name: s.name, userId: s.userId, rating: s.rating, teamId: s.teamId, coachToken: s.coachToken };
+  return {
+    v: 1, id: game.id, round: game.round, variant: game.variant, isPublic: game.isPublic, rated: game.rated,
+    category: game.category, ratingDiff: game.ratingDiff, notRated: game.notRated, createdAt: game.createdAt,
+    time: game.time, clocks: currentClocks(game), clockWasRunning: !!clockRunning(game),
+    status: game.status, result: game.result, reason: game.reason, lastMove: game.lastMove,
+    drawOffer: game.drawOffer, drawOffersMade: game.drawOffersMade, drawBlockedUntil: game.drawBlockedUntil,
+    rematchOffer: game.rematchOffer, savedId: game.savedId, hq: game.hq, hk: game.hk, snaps: game.snaps || null,
+    seats: { w: seat(game.seats.w), b: seat(game.seats.b) },
+    board: variants.serializeBoard(game),
+  };
+}
+function restoreGame(d) {
+  const seat = (s) => s && { ...s, sockets: new Set(), coachSockets: new Set() };
+  const game = {
+    ...d,
+    chess: variants.restoreBoard(d.variant, d.board),
+    seats: { w: seat(d.seats.w), b: seat(d.seats.b) },
+    snaps: d.snaps || undefined,
+    timer: null,
+    // The clock didn't run while the server was down.
+    turnStartedAt: d.clockWasRunning ? Date.now() : null,
+    touchedAt: Date.now(),
+  };
+  delete game.board; delete game.v; delete game.clockWasRunning;
+  if (!game.snaps) delete game.snaps;
+  return game;
+}
+async function flushLiveGames() {
+  if (!db.enabled || !dirty.size) return;
+  const ids = [...dirty];
+  dirty.clear();
+  for (const id of ids) {
+    const game = games.get(id);
+    try {
+      if (!game || game.archived) await db.query('DELETE FROM live_games WHERE id = $1', [id]);
+      else await db.query(
+        `INSERT INTO live_games (id, data, updated_at) VALUES ($1, $2, now())
+         ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`,
+        [id, JSON.stringify(serializeGame(game))]);
+    } catch (err) {
+      console.error('Could not save live game', id, err.message);
+      dirty.add(id); // try again next time
+    }
+  }
+}
+setInterval(() => { flushLiveGames(); }, 2000).unref();
+async function restoreLiveGames() {
+  if (!db.enabled) return 0;
+  await db.query("DELETE FROM live_games WHERE updated_at < now() - interval '24 hours'");
+  const { rows } = await db.query('SELECT id, data FROM live_games');
+  let n = 0;
+  for (const { id, data } of rows) {
+    try {
+      const game = restoreGame(typeof data === 'string' ? JSON.parse(data) : data);
+      games.set(id, game);
+      if (game.status === 'playing') scheduleFlag(game);
+      n++;
+    } catch (err) {
+      console.error('Could not restore game', id, err.message);
+    }
+  }
+  return n;
+}
+
 function broadcast(game) {
   game.touchedAt = Date.now();
+  if (!game.archived) dirty.add(game.id);
   if (!game.snaps) {
     io.to(game.id).emit('state', publicState(game));
   } else {
@@ -962,12 +1033,15 @@ setInterval(() => {
     if (game.touchedAt < cutoff) {
       clearTimeout(game.timer);
       games.delete(id);
+      dirty.add(id); // removes its saved copy
     }
   }
 }, 60 * 60 * 1000).unref();
 
 Promise.all([db.migrate(), variants.ready, neon.ready])
-  .then(() => {
+  .then(() => restoreLiveGames())
+  .then((restored) => {
+    if (restored) console.log(`Restored ${restored} game(s) in progress`);
     server.listen(PORT, () => console.log(
       `Chess server running on http://localhost:${PORT}` +
       (db.enabled ? ' (database on)' : ' (no DATABASE_URL: guest play only)') +
@@ -979,3 +1053,12 @@ Promise.all([db.migrate(), variants.ready, neon.ready])
     console.error('Could not set up the database:', err.message);
     process.exit(1);
   });
+
+// Render stops the server with SIGTERM on deploys and sleeps: save first.
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.once(sig, async () => {
+    for (const g of games.values()) if (!g.archived) dirty.add(g.id);
+    try { await flushLiveGames(); } catch (err) { console.error(err); }
+    process.exit(0);
+  });
+}

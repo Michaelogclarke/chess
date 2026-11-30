@@ -77,6 +77,13 @@ CREATE TABLE IF NOT EXISTS games (
   black_diff     INT,
   ended_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Games in progress, so a restart or deploy doesn't lose them.
+CREATE TABLE IF NOT EXISTS live_games (
+  id         TEXT PRIMARY KEY,
+  data       JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Variant games keep their full move-by-move positions (the rules differ from
 -- normal chess, so the moves alone can't be replayed).
 ALTER TABLE games ADD COLUMN IF NOT EXISTS variant TEXT NOT NULL DEFAULT 'standard';

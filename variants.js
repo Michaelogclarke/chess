@@ -245,7 +245,7 @@ let CH = null;
 const ready = Promise.all([
   import('chessops/variant'), import('chessops/fen'), import('chessops/san'), import('chessops/util'),
 ]).then(([v, f, s, u]) => {
-  CH = { Crazyhouse: v.Crazyhouse, makeFen: f.makeFen, makeSan: s.makeSan, parseSquare: u.parseSquare, makeSquare: u.makeSquare };
+  CH = { Crazyhouse: v.Crazyhouse, makeFen: f.makeFen, parseFen: f.parseFen, makeSan: s.makeSan, parseSquare: u.parseSquare, makeSquare: u.makeSquare };
 });
 const ROLE = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 const LETTER = Object.fromEntries(Object.entries(ROLE).map(([k, v]) => [v, k]));
@@ -575,6 +575,45 @@ function viewFor(game, viewer) {
   };
 }
 
+// ---------- saving live games ----------
+// Turn a game's board into plain data and back, so games in progress survive
+// a server restart. chess.js boards are rebuilt by replaying the moves from
+// their start position; the other boards save their own fields.
+function serializeBoard(game) {
+  const b = game.chess;
+  if (b instanceof FogBoard) {
+    return { kind: 'fog', cells: b.cells, turn: b._turn, castling: b.castling, ep: b.ep, half: b.half, full: b.full,
+      history: b._history, kingCaptured: b.kingCaptured };
+  }
+  if (b instanceof CrazyhouseBoard) {
+    return { kind: 'zh', fen: CH.makeFen(b.pos.toSetup()), history: b._history, reps: [...b.reps] };
+  }
+  // chess.js: the start (after any Hidden Queen setup) plus the moves played.
+  const start = game.snaps?.[0]?.fen || new Chess().fen();
+  return { kind: 'chessjs', start, moves: b.history() };
+}
+
+function restoreBoard(variant, data) {
+  if (data.kind === 'fog') {
+    const b = new FogBoard();
+    Object.assign(b, { cells: data.cells, _turn: data.turn, castling: data.castling, ep: data.ep, half: data.half,
+      full: data.full, _history: data.history, kingCaptured: data.kingCaptured });
+    return b;
+  }
+  if (data.kind === 'zh') {
+    const b = new CrazyhouseBoard();
+    b.pos = CH.Crazyhouse.fromSetup(CH.parseFen(data.fen).unwrap()).unwrap();
+    b._history = data.history;
+    b.reps = new Map(data.reps);
+    b.lastRepCount = 0;
+    return b;
+  }
+  const c = new Chess(data.start);
+  for (const san of data.moves) c.move(san);
+  return c;
+}
+
 module.exports = {
+  serializeBoard, restoreBoard,
   VARIANTS, NO_CHECK, isHiddenQueen, isHiddenKing, freshHiddenKing, hiddenKingAfterMove, hiddenKingCanSwap, newBoard, ready, freshHiddenQueen, applyHiddenQueens, hiddenQueenAfterMove, hiddenQueenCheckMove, snapshot, viewFor,
 };
