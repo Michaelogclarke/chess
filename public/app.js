@@ -132,7 +132,7 @@ socket.on('state', (s) => {
   chess = makeBoard(s.fen, s.inCheck);
   if (s.status !== 'over') rematchDismissed = false;
   if (s.moves.length !== prevMoves) selected = null;
-  if (s.variant === 'hiddenqueen' && s.status === 'playing' && prevRevealed) {
+  if (s.variant?.startsWith('hiddenqueen') && s.status === 'playing' && prevRevealed) {
     for (const c of ['w', 'b']) {
       if (s.hq?.revealed?.[c] && !prevRevealed[c]) {
         const who = c === myColor ? 'Your' : `${s.players[c]?.name || NAME[c]}'s`;
@@ -320,7 +320,7 @@ function renderPanel() {
     + (isVariant() ? ` · ${state.variantName}` : '')
     + (state.archived ? ' · Saved game' : '');
   $('status').append(sub);
-  if (state.variant === 'hiddenqueen' && state.status === 'playing' && state.hq?.mine && !state.hq.revealed?.[myColor]) {
+  if (state.variant?.startsWith('hiddenqueen') && state.status === 'playing' && state.hq?.mine && !state.hq.revealed?.[myColor]) {
     const hint = document.createElement('span');
     hint.className = 'status-sub';
     hint.textContent = `♛ Your hidden queen is the pawn on ${state.hq.mine}. It moves like a queen; your opponent sees a pawn.`;

@@ -7,6 +7,7 @@ const { Chess } = require('chess.js');
 const VARIANTS = {
   standard: 'Standard',
   hiddenqueen: 'Hidden Queen',
+  hiddenqueen_nocheck: 'Hidden Queen (No Check)',
   fog: 'Fog of War',
 };
 
@@ -59,6 +60,10 @@ class FogBoard {
   turn() { return this._turn; }
   history() { return this._history.slice(); }
   inCheck() { return false; }
+  // chess.js-style helpers used to set up Hidden Queen.
+  get(sq) { return this.pieceAt(idx(sq)) || undefined; }
+  remove(sq) { this.cells[idx(sq)] = null; }
+  put(p, sq) { this.cells[idx(sq)] = p.color === 'w' ? p.type.toUpperCase() : p.type; }
   fen() {
     return `${compress(this.cells)} ${this._turn} ${this.castling || '-'} ${this.ep || '-'} ${this.half} ${this.full}`;
   }
@@ -206,8 +211,12 @@ class FogBoard {
   }
 }
 
+// Variants without check (you can leave your king attacked; capture it to win).
+const NO_CHECK = new Set(['fog', 'hiddenqueen_nocheck']);
+const isHiddenQueen = (v) => v === 'hiddenqueen' || v === 'hiddenqueen_nocheck';
+
 function newBoard(variant) {
-  return variant === 'fog' ? new FogBoard() : new Chess();
+  return NO_CHECK.has(variant) ? new FogBoard() : new Chess();
 }
 
 // ---------- Hidden Queen ----------
@@ -256,9 +265,9 @@ function hiddenQueenAfterMove(game, m) {
       hq.captured = true;
     }
   }
-  // Giving check reveals the hidden queen.
+  // Giving check reveals the hidden queen (not in the no-check version, where checks aren't announced).
   const hq = game.hq[m.color];
-  if (!hq.revealed && !hq.captured && hq.square && queenGivesCheck(game.chess.fen(), hq.square, m.color)) {
+  if (game.variant === 'hiddenqueen' && !hq.revealed && !hq.captured && hq.square && queenGivesCheck(game.chess.fen(), hq.square, m.color)) {
     hq.revealed = true;
     if (m.from === hq.square || m.to === hq.square) shownSan = m.san;
   }
@@ -321,7 +330,7 @@ function snapshot(game, m, shownSan) {
     shownSan: shownSan || m?.san || null,
     uci: m ? m.from + m.to + (m.promotion || '') : null,
   };
-  if (game.variant === 'hiddenqueen') snap.hq = JSON.parse(JSON.stringify(game.hq));
+  if (isHiddenQueen(game.variant)) snap.hq = JSON.parse(JSON.stringify(game.hq));
   if (game.variant === 'fog') snap.vis = { w: [...game.chess.visible('w')], b: [...game.chess.visible('b')] };
   return snap;
 }
@@ -340,7 +349,7 @@ function viewFor(game, viewer) {
   const fogSide = viewer || 'w'; // spectators watch a Fog game from White's side
   const positions = game.snaps.map((s, i) => {
     let fen = s.fen, san = s.san, from = s.from, to = s.to;
-    if (!over && game.variant === 'hiddenqueen') {
+    if (!over && isHiddenQueen(game.variant)) {
       fen = maskHiddenQueens(s.fen, s.hq);
       // Everyone sees hidden-queen moves written as pawn moves; the owner gets a crown marker.
       if (s.shownSan !== s.san) san = s.shownSan + (s.color === viewer ? ' ♛' : '');
@@ -361,14 +370,14 @@ function viewFor(game, viewer) {
     dests = {};
     // Hidden Queen: offer every move that looks legal from what this player
     // can see; one the hidden queen blocks is refused and reveals it.
-    const moves = game.variant === 'fog' ? game.chess.pseudoMoves(viewer)
+    const moves = NO_CHECK.has(game.variant) ? game.chess.pseudoMoves(viewer)
       : game.variant === 'hiddenqueen' ? new Chess(apparentFen(game, viewer)).moves({ verbose: true })
       : game.chess.moves({ verbose: true });
     for (const m of moves) (dests[m.from] ||= []).push(m.to);
   }
 
   let hq = null;
-  if (game.variant === 'hiddenqueen') {
+  if (isHiddenQueen(game.variant)) {
     hq = {
       picked: { w: !!game.hq.w.square, b: !!game.hq.b.square },
       mine: viewer && !over && !game.hq[viewer].captured ? game.hq[viewer].square : null,
@@ -381,7 +390,7 @@ function viewFor(game, viewer) {
     moves: positions.slice(1).map((p) => p.san),
     positions,
     lastMove: live.from ? { from: live.from, to: live.to } : null,
-    inCheck: game.variant === 'fog' ? false : game.chess.inCheck(),
+    inCheck: NO_CHECK.has(game.variant) ? false : game.chess.inCheck(),
     dests,
     fog: live.fog,
     hq,
@@ -389,5 +398,5 @@ function viewFor(game, viewer) {
 }
 
 module.exports = {
-  VARIANTS, newBoard, freshHiddenQueen, applyHiddenQueens, hiddenQueenAfterMove, hiddenQueenCheckMove, snapshot, viewFor,
+  VARIANTS, NO_CHECK, isHiddenQueen, newBoard, freshHiddenQueen, applyHiddenQueens, hiddenQueenAfterMove, hiddenQueenCheckMove, snapshot, viewFor,
 };
