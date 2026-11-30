@@ -106,6 +106,7 @@
       else if (kind === 'capture') { knock(t, { pitch: 0.9 * vary, vol: 1.0 }); knock(t + 0.045, { pitch: 1.05 * vary, vol: 0.6 }); }
       else if (kind === 'check') { knock(t, { pitch: vary, vol: 0.85 }); mallet(t + 0.04, 880, { vol: 0.1, dur: 0.35 }); }
       else if (kind === 'end') { mallet(t, 523.25, { dur: 0.7 }); mallet(t + 0.16, 659.25, { dur: 0.7 }); mallet(t + 0.32, 783.99, { dur: 0.9 }); }
+      else if (kind === 'lowtime') { mallet(t, 1318.5, { vol: 0.16, dur: 0.12 }); mallet(t + 0.16, 1318.5, { vol: 0.16, dur: 0.12 }); }
       else if (kind === 'notify') { mallet(t, 659.25, { vol: 0.14, dur: 0.4 }); mallet(t + 0.12, 987.77, { vol: 0.14, dur: 0.55 }); }
     } catch {}
   };

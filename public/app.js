@@ -490,8 +490,15 @@ function renderClocks() {
     el.textContent = fmt(ms);
     el.classList.toggle('running', running);
     el.classList.toggle('low', ms < 20000);
+    // Low-time warning: once per game, when your own clock passes 10 seconds.
+    const gameKey = `${state.id}|${positions[0]?.fen}`;
+    if (c === myColor && running && ms < 10000 && ms > 0 && (state.time?.initial || 0) > 30000 && lowTimeWarned !== gameKey) {
+      lowTimeWarned = gameKey;
+      window.playSound('lowtime');
+    }
   }
 }
+let lowTimeWarned = null;
 setInterval(renderClocks, 100);
 
 // ---------- input: click-to-move, drag-and-drop, premoves, drawings ----------
