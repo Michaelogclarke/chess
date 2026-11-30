@@ -319,7 +319,7 @@ function endGame(game, result, reason) {
 // Save a finished game and apply rating changes. Games where neither player
 // has an account aren't saved: there's nowhere to list them.
 async function persistGame(game) {
-  if (!db.enabled || game.archived || (game.variant && game.variant !== 'standard')) return;
+  if (!db.enabled || game.archived) return;
   const round = game.round;
   const moves = game.chess.history();
   const { w, b } = game.seats;
@@ -330,6 +330,9 @@ async function persistGame(game) {
   if (!w.userId && !b.userId) return;
   const rec = {
     id: dbId(game), rated: game.rated, category: game.category, time: game.time, moves,
+    variant: game.variant || 'standard',
+    // Variants: keep every position (with what was hidden), so the game can be replayed later.
+    snaps: game.snaps ? game.snaps.map(({ vis, ...rest }) => rest) : null,
     result: game.result, reason: game.reason,
     whiteId: w.userId, blackId: b.userId, whiteName: w.name, blackName: b.name,
   };
@@ -455,6 +458,44 @@ app.get('/api/avatar/:username', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// Save a finished game against Stockfish (Analysis page) to the player's
+// profile. The moves are replayed here, so only real finished games (or a
+// resignation) are accepted. Never rated.
+const lastComputerSave = new Map();
+app.post('/api/games/computer', async (req, res, next) => {
+  try {
+    if (!req.user) return res.status(401).json({ error: 'Log in to save games.' });
+    if (!db.enabled) return res.status(503).json({ error: 'Saving games is not enabled.' });
+    const now = Date.now();
+    if (now - (lastComputerSave.get(req.user.id) || 0) < 10000) return res.status(429).json({ error: 'Slow down a little.' });
+    const { moves, color, level, resigned } = req.body || {};
+    if (!Array.isArray(moves) || moves.length < 2 || moves.length > 600 || !['w', 'b'].includes(color)) {
+      return res.status(400).json({ error: 'Not a finished game.' });
+    }
+    const lvl = Math.min(8, Math.max(1, Number(level) || 1));
+    const chess = new Chess();
+    try { for (const san of moves) chess.move(String(san)); } catch { return res.status(400).json({ error: 'Those moves are not legal.' }); }
+    let result, reason;
+    const turn = chess.turn();
+    if (chess.isCheckmate()) { result = turn === 'w' ? '0-1' : '1-0'; reason = 'checkmate'; }
+    else if (chess.isStalemate()) { result = '1/2-1/2'; reason = 'stalemate'; }
+    else if (chess.isInsufficientMaterial()) { result = '1/2-1/2'; reason = 'insufficient material'; }
+    else if (chess.isThreefoldRepetition()) { result = '1/2-1/2'; reason = 'threefold repetition'; }
+    else if (chess.isDrawByFiftyMoves()) { result = '1/2-1/2'; reason = '50-move rule'; }
+    else if (resigned) { result = color === 'w' ? '0-1' : '1-0'; reason = 'resignation'; }
+    else return res.status(400).json({ error: 'The game is not over yet.' });
+    lastComputerSave.set(req.user.id, now);
+    const bot = `Stockfish level ${lvl}`;
+    const id = 'cpu-' + randomId(8);
+    await store.saveGame({
+      id, rated: false, category: 'casual', time: null, moves: chess.history(), result, reason, variant: 'standard',
+      whiteId: color === 'w' ? req.user.id : null, blackId: color === 'b' ? req.user.id : null,
+      whiteName: color === 'w' ? req.user.username : bot, blackName: color === 'b' ? req.user.username : bot,
+    });
+    res.json({ id, result, reason });
+  } catch (err) { next(err); }
+});
+
 app.get('/api/leaderboard', async (req, res, next) => {
   try {
     if (!db.enabled) return res.status(503).json({ error: 'No database configured.' });
@@ -491,15 +532,32 @@ function loadArchived(id) {
     archiveLoads.set(id, (async () => {
       const g = await store.loadGame(id);
       if (!g) return null;
-      const chess = new Chess();
-      for (const san of g.moves ? g.moves.split(' ') : []) chess.move(san);
-      const last = chess.history({ verbose: true }).at(-1);
+      const variant = g.variant || 'standard';
+      let chess, last, snaps = null;
+      if (variant !== 'standard' && g.snaps?.length) {
+        // Variant rules differ from normal chess, so rebuild from the saved positions.
+        snaps = typeof g.snaps === 'string' ? JSON.parse(g.snaps) : g.snaps;
+        const end = snaps.at(-1);
+        chess = {
+          fen: () => end.fen,
+          history: () => snaps.slice(1).map((x) => x.san),
+          turn: () => end.fen.split(' ')[1],
+          inCheck: () => false,
+          board: () => [],
+        };
+        last = end.from || end.to ? { from: end.from, to: end.to } : null;
+      } else {
+        chess = new Chess();
+        for (const san of g.moves ? g.moves.split(' ') : []) chess.move(san);
+        last = chess.history({ verbose: true }).at(-1);
+      }
       const seat = (name, userId, rating, diff) => ({
         token: null, name, userId, sockets: new Set(),
         rating: rating !== null && rating !== undefined ? { rating: rating + (diff || 0), provisional: false } : null,
       });
       const game = {
         id, archived: true, round: 0, chess, isPublic: false,
+        variant, snaps, hq: snaps ? snaps.at(-1).hq || variants.freshHiddenQueen() : null,
         seats: {
           w: seat(g.white_name, g.white_id, g.white_rating, g.white_diff),
           b: seat(g.black_name, g.black_id, g.black_rating, g.black_diff),
@@ -687,6 +745,14 @@ io.on('connection', (socket) => {
       const seat = game.seats[color];
       seat.sockets.add(socket.id);
       socket.join(seat.teamId);
+      // Took this seat as a guest, then logged in: attach the account so the
+      // game is saved to their profile (casual games only; not both seats).
+      if (user && !seat.userId && !game.rated && game.status !== 'over'
+          && game.seats[other(color)]?.userId !== user.id) {
+        seat.userId = user.id;
+        seat.name = user.username;
+        await loadSeatRating(game, seat);
+      }
       if (!seat.userId && name) seat.name = cleanName(name); // guests can change nickname
     }
     if (game.status === 'waiting' && game.seats.w && game.seats.b) {

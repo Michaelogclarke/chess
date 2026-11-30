@@ -7,7 +7,7 @@ Play chess online in the browser. Join an open game from the lobby, post your ow
 - **Nicknames:** pick a display name (or roll a random one). It's remembered in your browser. No accounts or passwords.
 - **Accounts (optional):** sign up with a username and password. Guests can still play casual games.
 - **Ratings:** rated games update separate Bullet, Blitz, Rapid and Classical ratings using Glicko-2 (the system Lichess uses). A "?" marks a provisional rating that hasn't settled yet. Games that end before both players move don't count.
-- **Game history and profiles:** every game involving an account is saved. Profiles show ratings, win/draw/loss records and recent games, and any saved game can be reopened and reviewed.
+- **Game history and profiles:** every finished game involving an account is saved, including variant games and games against Stockfish on the Analysis page. Log in partway through a casual game and it's saved to your account. Profiles show ratings, win/draw/loss records and recent games, and any saved game can be reopened and reviewed.
 - **Leaderboard** for each speed.
 - **Move review:** step through the game with ⏮ ◀ ▶ ⏭, the arrow keys, or by clicking a move. Works during a game too; touch the board or press "Back to the game" to return.
 - **Stockfish game review:** after a game ends, Stockfish analyses every move. You get each player's accuracy, brilliant moves (!!), inaccuracies (?!), mistakes (?) and blunders (??), an evaluation graph and bar, and an arrow showing the engine's best move. It runs in your browser, so it costs the server nothing, and it's locked during play so nobody can use it to cheat.

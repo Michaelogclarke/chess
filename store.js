@@ -74,12 +74,14 @@ async function saveGame(rec) {
     }
     await client.query(
       `INSERT INTO games (id, white_id, black_id, white_name, black_name, rated, category,
-         time_initial, time_increment, moves, result, reason, white_rating, black_rating, white_diff, black_diff)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+         time_initial, time_increment, moves, result, reason, white_rating, black_rating, white_diff, black_diff,
+         variant, snaps)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
        ON CONFLICT (id) DO NOTHING`,
       [rec.id, rec.whiteId, rec.blackId, rec.whiteName, rec.blackName, !!diff, rec.category,
         rec.time?.initial ?? null, rec.time?.increment ?? null, rec.moves.join(' '), rec.result, rec.reason,
-        before.w, before.b, diff?.w ?? null, diff?.b ?? null]);
+        before.w, before.b, diff?.w ?? null, diff?.b ?? null,
+        rec.variant || 'standard', rec.snaps ? JSON.stringify(rec.snaps) : null]);
     return diff;
   });
 }
@@ -106,7 +108,7 @@ async function profile(username) {
   if (!user) return null;
   const ratings = await getRatings(user.id);
   const { rows: games } = await db.query(
-    `SELECT id, white_id, black_id, white_name, black_name, rated, category, time_initial, time_increment,
+    `SELECT id, white_id, black_id, white_name, black_name, rated, category, variant, time_initial, time_increment,
             result, reason, white_rating, black_rating, white_diff, black_diff, ended_at,
             array_length(string_to_array(moves, ' '), 1) AS plies
      FROM games WHERE white_id = $1 OR black_id = $1
@@ -129,6 +131,7 @@ async function profile(username) {
         reason: g.reason,
         rated: g.rated,
         category: g.category,
+        variant: g.variant,
         time: g.time_initial !== null ? { initial: g.time_initial, increment: g.time_increment } : null,
         diff: color === 'w' ? g.white_diff : g.black_diff,
         moves: Math.ceil((g.plies || 0) / 2),
