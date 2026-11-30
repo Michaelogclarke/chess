@@ -256,7 +256,42 @@ function hiddenQueenAfterMove(game, m) {
       hq.captured = true;
     }
   }
+  // Giving check reveals the hidden queen.
+  const hq = game.hq[m.color];
+  if (!hq.revealed && !hq.captured && hq.square && queenGivesCheck(game.chess.fen(), hq.square, m.color)) {
+    hq.revealed = true;
+    if (m.from === hq.square || m.to === hq.square) shownSan = m.san;
+  }
   return shownSan;
+}
+
+// Does a queen of `color` on `sq` attack the enemy king?
+function queenGivesCheck(fen, sq, color) {
+  const cells = expand(fen);
+  const king = cells.findIndex((c) => c === (color === 'w' ? 'k' : 'K'));
+  if (king < 0) return false;
+  const q = idx(sq);
+  const df = Math.sign((king % 8) - (q % 8)), dr = Math.sign(Math.floor(king / 8) - Math.floor(q / 8));
+  const fileDiff = Math.abs((king % 8) - (q % 8)), rankDiff = Math.abs(Math.floor(king / 8) - Math.floor(q / 8));
+  if (!(fileDiff === 0 || rankDiff === 0 || fileDiff === rankDiff)) return false;
+  for (let i = q + dr * 8 + df; i !== king; i += dr * 8 + df) if (cells[i]) return false;
+  return true;
+}
+
+// What a player sees: the opponent's unrevealed hidden queen as a pawn,
+// their own as a queen. Moves are judged against this board first.
+function apparentFen(game, viewer) {
+  const opp = viewer === 'w' ? 'b' : 'w';
+  return maskHiddenQueens(game.chess.fen(), { [viewer]: {}, [opp]: game.hq[opp] });
+}
+
+// Check a Hidden Queen move. 'illegal': not legal even on the board the
+// player can see. 'blocked': looks legal, but the opponent's hidden queen
+// makes it illegal (so that queen is revealed). 'ok': legal.
+function hiddenQueenCheckMove(game, color, mv) {
+  try { new Chess(apparentFen(game, color)).move(mv); } catch { return 'illegal'; }
+  try { new Chess(game.chess.fen()).move(mv); } catch { return 'blocked'; }
+  return 'ok';
 }
 
 // Draw each unrevealed hidden queen as a pawn. Its owner sees a pawn too
@@ -266,7 +301,7 @@ function maskHiddenQueens(fen, hqState) {
   let changed = false;
   for (const c of ['w', 'b']) {
     const hq = hqState[c];
-    if (!hq.square || hq.revealed || hq.captured) continue;
+    if (!hq || !hq.square || hq.revealed || hq.captured) continue;
     const i = idx(hq.square);
     if (cells[i] && cells[i].toLowerCase() === 'q') { cells[i] = c === 'w' ? 'P' : 'p'; changed = true; }
   }
@@ -324,8 +359,10 @@ function viewFor(game, viewer) {
   const turn = game.chess.turn();
   if (viewer && viewer === turn && game.status === 'playing') {
     dests = {};
-    const moves = game.variant === 'fog'
-      ? game.chess.pseudoMoves(viewer)
+    // Hidden Queen: offer every move that looks legal from what this player
+    // can see; one the hidden queen blocks is refused and reveals it.
+    const moves = game.variant === 'fog' ? game.chess.pseudoMoves(viewer)
+      : game.variant === 'hiddenqueen' ? new Chess(apparentFen(game, viewer)).moves({ verbose: true })
       : game.chess.moves({ verbose: true });
     for (const m of moves) (dests[m.from] ||= []).push(m.to);
   }
@@ -352,5 +389,5 @@ function viewFor(game, viewer) {
 }
 
 module.exports = {
-  VARIANTS, newBoard, freshHiddenQueen, applyHiddenQueens, hiddenQueenAfterMove, snapshot, viewFor,
+  VARIANTS, newBoard, freshHiddenQueen, applyHiddenQueens, hiddenQueenAfterMove, hiddenQueenCheckMove, snapshot, viewFor,
 };
