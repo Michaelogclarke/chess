@@ -15,6 +15,7 @@ Play chess online in the browser. Join an open game from the lobby, post your ow
 - **Play vs Stockfish** at 8 levels, with take-backs.
 - **Variants** (casual only):
   - *Hidden Queen:* each player keeps their normal queen and, before their first move, secretly picks one pawn to be a second, hidden queen. It moves like a pawn or a queen and looks like a pawn to the opponent. It's revealed when it makes a non-pawn move, reaches the last rank, gives check, or blocks an opponent's move (a move it makes illegal is refused, the queen is revealed and the opponent moves again). If it's captured while hidden, nobody learns it was a queen until the game ends.
+  - *Hidden Queen (No Check):* the same, but with no check or checkmate. Nothing is announced and any move is allowed, even walking into a hidden queen's line of fire, so testing moves gives nothing away. Capture the king to win.
   - *Fog of War:* you only see squares your pieces can reach. There's no check; capture the king to win.
 - **Challenges:** the lobby lists who's online. Challenge someone directly with a time control, colour, variant and rated/casual; they get an Accept/Decline pop-up on any page.
 - **Premoves:** queue a move while your opponent thinks. It plays instantly if it's still legal.

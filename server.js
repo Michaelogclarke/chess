@@ -68,7 +68,7 @@ function newGame({ color, minutes, increment, isPublic, name, user, rated, varia
     round: 0, // bumps on each rematch; each round is saved as its own game
     variant,
     chess: variants.newBoard(variant),
-    hq: variant === 'hiddenqueen' ? variants.freshHiddenQueen() : null,
+    hq: variants.isHiddenQueen(variant) ? variants.freshHiddenQueen() : null,
     seats: { w: null, b: null }, // { token, name, userId, rating, sockets:Set }
     isPublic, // listed in the open games lobby while waiting for an opponent
     rated: !!(rated && user && timed && variant === 'standard'), // variants are casual for now
@@ -367,7 +367,7 @@ function scheduleFlag(game) {
 
 function checkGameOver(game) {
   const { chess } = game;
-  if (game.variant === 'fog') {
+  if (variants.NO_CHECK.has(game.variant)) {
     if (chess.kingCaptured) endGame(game, chess.kingCaptured === 'w' ? '0-1' : '1-0', 'king capture');
     else if (!chess.pseudoMoves(chess.turn()).length) endGame(game, '1/2-1/2', 'no moves left');
     return;
@@ -636,7 +636,7 @@ io.on('connection', (socket) => {
       if (!seat.userId && name) seat.name = cleanName(name); // guests can change nickname
     }
     if (game.status === 'waiting' && game.seats.w && game.seats.b) {
-      game.status = game.variant === 'hiddenqueen' ? 'setup' : 'playing';
+      game.status = variants.isHiddenQueen(game.variant) ? 'setup' : 'playing';
     }
 
     socket.emit('joined', { color, token: newToken || (color && game.seats[color].token), notice });
@@ -663,7 +663,7 @@ io.on('connection', (socket) => {
     } catch {
       return socket.emit('state', stateFor(game, socket.id)); // illegal: resync the client
     }
-    if (game.variant === 'hiddenqueen') {
+    if (variants.isHiddenQueen(game.variant)) {
       const shown = variants.hiddenQueenAfterMove(game, move);
       game.snaps.push(variants.snapshot(game, move, shown));
     } else if (game.snaps) {
@@ -687,7 +687,7 @@ io.on('connection', (socket) => {
 
   // Hidden Queen: each player secretly picks the pawn that is really their queen.
   socket.on('hq:pick', (square) => {
-    if (!isPlayer() || game.variant !== 'hiddenqueen' || game.status !== 'setup') return;
+    if (!isPlayer() || !variants.isHiddenQueen(game.variant) || game.status !== 'setup') return;
     const p = typeof square === 'string' && /^[a-h][1-8]$/.test(square) ? game.chess.get(square) : null;
     if (!p || p.type !== 'p' || p.color !== color || game.hq[color].square) return;
     game.hq[color].square = square;
@@ -758,8 +758,8 @@ io.on('connection', (socket) => {
       game.chess = variants.newBoard(game.variant);
       game.clocks = game.time ? { w: game.time.initial, b: game.time.initial } : null;
       game.turnStartedAt = null;
-      game.status = game.variant === 'hiddenqueen' ? 'setup' : 'playing';
-      if (game.variant === 'hiddenqueen') game.hq = variants.freshHiddenQueen();
+      game.status = variants.isHiddenQueen(game.variant) ? 'setup' : 'playing';
+      if (variants.isHiddenQueen(game.variant)) game.hq = variants.freshHiddenQueen();
       if (game.snaps) game.snaps = [variants.snapshot(game)];
       game.round++;
       game.result = game.reason = game.lastMove = game.drawOffer = game.rematchOffer = null;
