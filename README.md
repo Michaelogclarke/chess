@@ -118,6 +118,17 @@ If the repo is private, the Deploy button may not work. Use **New → Blueprint*
 
 Run `npm start` on your computer, then in another terminal run `npx localtunnel --port 3000`. It prints a temporary public URL you can send to a friend. It works while your computer stays on.
 
+## Tests
+
+```bash
+npm run build
+npm test                 # rules unit tests + browser tests (starts its own server)
+npm run test:unit        # just the fast rules tests
+TEST_DATABASE_URL=postgres://user:pass@localhost/chess npm test   # also tests games surviving a restart
+```
+
+The browser tests use Playwright's Chromium (`npx playwright install chromium` once). GitHub runs everything on every push (`.github/workflows/test.yml`).
+
 ## How it works
 
 | File | What it does |
