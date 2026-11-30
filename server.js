@@ -30,7 +30,9 @@ const io = new Server(server, {
 });
 
 app.set('trust proxy', 1); // Render sits behind a proxy; needed for secure cookies and req.ip
-app.use(express.json({ limit: '10kb' }));
+// Small JSON bodies everywhere, except opening-trainer progress (its own limit below).
+const smallJson = express.json({ limit: '10kb' });
+app.use((req, res, next) => (req.path === '/api/reps' ? next() : smallJson(req, res, next)));
 app.use(express.static(path.join(__dirname, 'public')));
 // Serve chess.js to the browser so the client can show legal-move hints.
 app.get('/vendor/chess.js', (req, res) =>
@@ -594,6 +596,30 @@ app.post('/api/games/computer', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// Opening trainer progress for logged-in players (the browser keeps its own
+// copy too and merges the two).
+app.get('/api/reps', async (req, res, next) => {
+  try {
+    if (!req.user || !db.enabled) return res.status(401).json({ error: 'Log in to save progress.' });
+    const { rows: [r] } = await db.query('SELECT data FROM rep_state WHERE user_id = $1', [req.user.id]);
+    res.json({ data: r?.data || null });
+  } catch (err) { next(err); }
+});
+app.put('/api/reps', express.json({ limit: '300kb' }), async (req, res, next) => {
+  try {
+    if (!req.user || !db.enabled) return res.status(401).json({ error: 'Log in to save progress.' });
+    const d = req.body || {};
+    if (!d.progress || typeof d.progress !== 'object' || Array.isArray(d.progress) || !Array.isArray(d.custom) || d.custom.length > 500) {
+      return res.status(400).json({ error: 'Bad progress data.' });
+    }
+    await db.query(
+      `INSERT INTO rep_state (user_id, data, updated_at) VALUES ($1, $2, now())
+       ON CONFLICT (user_id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`,
+      [req.user.id, JSON.stringify({ progress: d.progress, custom: d.custom })]);
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
 app.get('/api/leaderboard', async (req, res, next) => {
   try {
     if (!db.enabled) return res.status(503).json({ error: 'No database configured.' });
@@ -617,6 +643,7 @@ app.get('/login', page('login.html'));
 app.get('/leaderboard', page('leaderboard.html'));
 app.get('/u/:username', page('profile.html'));
 app.get('/analysis', page('analysis.html'));
+app.get('/openings', page('openings.html'));
 
 // Anything else: a friendly 404 page (API calls get JSON).
 app.use((req, res, next) => {

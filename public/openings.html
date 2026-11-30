@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Opening trainer · Chess Online</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#1f1d1a">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/nav.js"></script>
+</head>
+<body>
+  <nav id="nav" class="site-nav"></nav>
+
+  <!-- Course list -->
+  <main id="view-list" class="page reps-page" hidden>
+    <div class="reps-head">
+      <div>
+        <h1>Opening trainer</h1>
+        <p class="muted">Learn opening lines, then practise them from memory. Lines you know come back less often; lines you miss come back tomorrow.</p>
+      </div>
+      <a id="review-all" class="btn primary" href="#review">Review all due</a>
+    </div>
+    <p id="sync-note" class="muted small"></p>
+    <div id="course-groups"></div>
+  </main>
+
+  <!-- One course: its lines -->
+  <main id="view-course" class="page reps-page" hidden>
+    <a href="#" class="back-link">← All courses</a>
+    <div class="reps-head">
+      <div>
+        <h1 id="course-name"></h1>
+        <p id="course-desc" class="muted"></p>
+      </div>
+      <div class="btns">
+        <a id="course-practise" class="btn primary" href="#">Practise</a>
+        <a id="course-add" class="btn" href="#build" hidden>Add a line</a>
+      </div>
+    </div>
+    <div class="card">
+      <ul id="line-list" class="line-list"></ul>
+      <p id="line-empty" class="muted empty" hidden>No lines yet. Add one with "Add a line".</p>
+    </div>
+  </main>
+
+  <!-- Trainer / line builder (shared board) -->
+  <main id="view-board" class="game" hidden>
+    <section class="board-col">
+      <div class="player"><span class="name" id="board-top"></span></div>
+      <div class="board-row">
+        <div class="board-wrap">
+          <div id="board" class="board" aria-label="Chess board"></div>
+          <svg id="arrows" class="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
+        </div>
+      </div>
+      <div class="player"><span class="name" id="board-bottom"></span></div>
+    </section>
+
+    <aside class="side">
+      <!-- Training -->
+      <div id="train-panel" class="card train-panel">
+        <div class="section-head"><strong id="train-course"></strong><span id="train-count" class="muted small"></span></div>
+        <h2 id="train-line"></h2>
+        <p id="train-prompt" class="train-prompt"></p>
+        <p id="train-feedback" class="train-feedback" hidden></p>
+        <div class="btns">
+          <button id="hint-btn" type="button">Hint</button>
+          <button id="skip-btn" type="button">Skip line</button>
+          <button id="next-btn" type="button" class="primary" hidden>Next line ▸</button>
+        </div>
+      </div>
+      <div id="train-done" class="card" hidden>
+        <h2>Session complete</h2>
+        <p id="train-summary" class="muted"></p>
+        <div class="btns"><a class="btn primary" href="#">Back to courses</a></div>
+      </div>
+
+      <!-- Building your own line -->
+      <div id="build-panel" class="card build-panel" hidden>
+        <h2>Add your own line</h2>
+        <p class="muted small">Play the moves for both sides on the board. You'll practise the side you choose.</p>
+        <label>Name <input id="build-name" maxlength="60" placeholder="e.g. My Scotch Game"></label>
+        <div class="chips" id="build-color">
+          <button type="button" data-c="w" class="on">I play White</button>
+          <button type="button" data-c="b">I play Black</button>
+        </div>
+        <div class="btns">
+          <button type="button" id="build-undo">Take back</button>
+          <button type="button" id="build-reset">Start again</button>
+          <button type="button" id="build-save" class="primary">Save line</button>
+        </div>
+        <p id="build-err" class="error small" hidden></p>
+      </div>
+
+      <div class="card moves-card"><ol id="moves" class="moves"></ol></div>
+      <a href="#" class="back-link">← All courses</a>
+    </aside>
+  </main>
+
+  <script type="module" src="/openings.js"></script>
+</body>
+</html>

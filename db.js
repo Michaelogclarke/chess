@@ -77,6 +77,13 @@ CREATE TABLE IF NOT EXISTS games (
   black_diff     INT,
   ended_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Opening trainer progress and custom lines, one JSON document per player.
+CREATE TABLE IF NOT EXISTS rep_state (
+  user_id    INT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  data       JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Games in progress, so a restart or deploy doesn't lose them.
 CREATE TABLE IF NOT EXISTS live_games (
   id         TEXT PRIMARY KEY,

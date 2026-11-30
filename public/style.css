@@ -719,3 +719,46 @@ button:active:not(:disabled), a.btn:active { transform: translateY(1px); }
 .quick-chat button { padding: 4px 10px; font-size: 0.82rem; }
 .chat .copy { margin: 0; }
 .variant-tabs { margin-top: -6px; } .variant-tabs button { font-size: 0.9rem; }
+
+/* ---------- Opening trainer ---------- */
+.reps-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.reps-head .btns { display: flex; gap: 8px; }
+a.btn.disabled { opacity: 0.5; pointer-events: none; }
+.back-link { display: inline-block; margin: 4px 0 12px; color: var(--muted); text-decoration: none; }
+.back-link:hover { color: inherit; }
+.course-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.course-card { display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: inherit; transition: filter 0.12s, transform 0.06s; }
+.course-card:hover { filter: brightness(1.12); }
+.course-card p { margin: 0; flex: 1; }
+.course-top { display: flex; align-items: center; gap: 8px; }
+.course-top img { width: 28px; height: 28px; }
+.course-top strong { flex: 1; }
+.mine-icon { width: 28px; text-align: center; font-size: 1.3rem; color: #e0b84a; }
+.tag.due, .tag.st-due { background: #c27b1e; }
+.tag.st-new { background: #555; }
+.tag.st-learning { background: #2c5e8a; }
+.tag.st-mastered { background: #4a6b2c; }
+.progress-bar { display: flex; height: 6px; border-radius: 3px; background: rgba(127, 127, 127, 0.25); overflow: hidden; }
+.progress-bar .mastered { background: var(--accent); }
+.progress-bar .learning { background: #4a8bc2; }
+.line-list { list-style: none; margin: 0; padding: 0; }
+.line-list li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(127, 127, 127, 0.2); }
+.line-list li:last-child { border-bottom: none; }
+.line-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.line-moves { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.next-due { min-width: 80px; text-align: right; }
+@media (max-width: 600px) { .next-due { display: none; } }
+.train-panel h2, .build-panel h2, #train-done h2 { margin: 6px 0 8px; font-size: 1.15rem; }
+.train-prompt { margin: 0 0 8px; }
+.train-feedback { margin: 0 0 10px; padding: 8px 10px; border-radius: 6px; font-weight: 600; }
+.train-feedback.good { background: rgba(127, 166, 80, 0.2); color: #8fd16a; }
+.train-feedback.bad { background: rgba(217, 83, 79, 0.18); color: #ff8a83; }
+.train-panel .btns, .build-panel .btns, #train-done .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.build-panel label { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.build-panel .chips { margin: 8px 0 12px; }
+.sq.flash-good::after, .sq.flash-bad::after { content: ''; position: absolute; inset: 0; animation: sq-flash 0.7s ease-out forwards; pointer-events: none; }
+.sq.flash-good::after { background: rgba(127, 200, 80, 0.55); }
+.sq.flash-bad::after { background: rgba(217, 83, 79, 0.6); }
+@keyframes sq-flash { to { opacity: 0; } }
+.hint-arrow .arrow-shaft { stroke: rgba(230, 160, 40, 0.85); }
+.hint-arrow .arrow-head { fill: rgba(230, 160, 40, 0.85); }

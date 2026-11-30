@@ -182,6 +182,7 @@
     const here = location.pathname;
     const link = (href, text, active) => el('a', { href, className: 'nav-link' + (active ? ' active' : '') }, text);
     left.append(link('/', 'Play', here === '/' || here.startsWith('/g/')));
+    left.append(link('/openings', 'Openings', here === '/openings'));
     left.append(link('/analysis', 'Analysis', here === '/analysis'));
     if (me.accounts) left.append(link('/leaderboard', 'Leaderboard', here === '/leaderboard'));
     nav.append(left);
