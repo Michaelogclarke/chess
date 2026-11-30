@@ -710,3 +710,11 @@ button:active:not(:disabled), a.btn:active { transform: translateY(1px); }
 .player .captured .lead { margin-left: 10px; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
 .player .name { flex: 0 1 auto; }
 .pc.captured-ghost { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+/* ---------- in-game chat ---------- */
+.chat { display: grid; gap: 8px; }
+.chat-log { list-style: none; margin: 0; padding: 0; max-height: 150px; overflow-y: auto; display: grid; gap: 4px; font-size: 0.92rem; }
+.chat-log li { padding: 4px 8px; background: var(--panel-2); border-radius: 8px; overflow-wrap: anywhere; }
+.chat-log li.mine { background: #34402a; }
+.chat-log strong { font-weight: 600; }
+.quick-chat button { padding: 4px 10px; font-size: 0.82rem; }
+.chat .copy { margin: 0; }

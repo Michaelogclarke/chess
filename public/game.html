@@ -78,6 +78,18 @@
         <p id="comment" class="comment" hidden></p>
       </div>
 
+      <div id="chat" class="card chat" hidden>
+        <ol id="chat-log" class="chat-log" aria-live="polite"></ol>
+        <div class="chips quick-chat" id="quick-chat">
+          <button type="button">Good luck!</button><button type="button">Good game</button><button type="button">Well played</button>
+          <button type="button">Thanks!</button><button type="button">Oops!</button><button type="button">Rematch?</button>
+        </div>
+        <form id="chat-form" class="copy">
+          <input id="chat-input" maxlength="200" placeholder="Say something…" autocomplete="off">
+          <button>Send</button>
+        </form>
+      </div>
+
       <div class="card moves-card">
         <ol id="moves" class="moves"></ol>
         <div class="nav">

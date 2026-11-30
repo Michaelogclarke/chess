@@ -381,6 +381,7 @@ function renderPanel() {
   // Notices: why you're spectating, or why a rated game didn't count.
   const oppColor = myColor === 'w' ? 'b' : 'w';
   renderClaim(state.status === 'playing' && myColor && state.players[oppColor]?.claimable);
+  renderChat();
   const coachNotice = myColor && state.players[oppColor]?.coached ? `${state.players[oppColor].name} has a coach watching.` : null;
   const notice = state.notRated || (joinNotice && joinNotice.startsWith('That coach') ? joinNotice : null)
     || (!myColor && !coachOf && state.status === 'waiting' ? joinNotice : null) || coachNotice;
@@ -1193,3 +1194,37 @@ function renderCaptured(board) {
     if (lead > 0) el.insertAdjacentHTML('beforeend', `<span class="lead">+${lead}</span>`);
   }
 }
+
+// ---------- in-game chat ----------
+let chatLog = [];
+function renderChat() {
+  const box = $('chat');
+  const show = !!window.settings.get('chat') && state && (myColor || chatLog.length) && !state.archived;
+  box.hidden = !show;
+  if (!show) return;
+  // Spectators read along; only the players can write.
+  $('chat-form').hidden = $('quick-chat').hidden = !myColor;
+  const ol = $('chat-log');
+  ol.innerHTML = '';
+  for (const m of chatLog) {
+    const li = document.createElement('li');
+    li.className = m.color === myColor ? 'mine' : '';
+    const who = document.createElement('strong');
+    who.textContent = (m.color === myColor ? 'You' : m.name) + ': ';
+    li.append(who, m.text); // text only: never HTML
+    ol.appendChild(li);
+  }
+  ol.hidden = !chatLog.length;
+  ol.scrollTop = ol.scrollHeight;
+}
+socket.on('chat-history', (msgs) => { chatLog = msgs || []; renderChat(); });
+socket.on('chat', (m) => {
+  chatLog = [...chatLog, m].slice(-50);
+  if (m.color !== myColor && window.settings.get('chat')) window.playSound('notify');
+  renderChat();
+});
+socket.on('chat-error', (msg) => window.showToast?.(msg, 3000));
+const sendChat = (text) => { if (text.trim()) socket.emit('chat', text); };
+$('chat-form').addEventListener('submit', (e) => { e.preventDefault(); sendChat($('chat-input').value); $('chat-input').value = ''; });
+$('quick-chat').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) sendChat(b.textContent); });
+document.addEventListener('settings-change', (e) => { if (e.detail.key === 'chat') renderChat(); });

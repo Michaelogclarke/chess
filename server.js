@@ -246,6 +246,7 @@ function serializeGame(game) {
     status: game.status, result: game.result, reason: game.reason, lastMove: game.lastMove,
     drawOffer: game.drawOffer, drawOffersMade: game.drawOffersMade, drawBlockedUntil: game.drawBlockedUntil,
     rematchOffer: game.rematchOffer, savedId: game.savedId, hq: game.hq, hk: game.hk, snaps: game.snaps || null,
+    chat: game.chat || [],
     seats: { w: seat(game.seats.w), b: seat(game.seats.b) },
     board: variants.serializeBoard(game),
   };
@@ -863,6 +864,7 @@ io.on('connection', (socket) => {
     }
 
     socket.emit('joined', { color, token: newToken || (color && game.seats[color].token), notice });
+    socket.emit('chat-history', game.chat || []);
     broadcast(game);
   });
 
@@ -964,6 +966,22 @@ io.on('connection', (socket) => {
     const clean = shapes.filter((x) => x && SQ.test(x.from) && (x.to === undefined || SQ.test(x.to)) && BRUSH.includes(x.brush))
       .map((x) => ({ from: x.from, to: x.to, brush: x.brush }));
     socket.to(seat.teamId).emit('shapes', { shapes: clean, from: socket.data.coachSeat ? 'coach' : 'player' });
+  });
+
+  // In-game chat: players talk, everyone in the room can read. Short
+  // messages, rate-limited; the last 50 are kept with the game.
+  socket.on('chat', (text) => {
+    if (!isPlayer() || !game || game.archived) return;
+    const clean = String(text || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!clean) return;
+    const now = Date.now();
+    const recent = (socket.data.chatTimes || []).filter((t) => now - t < 30000);
+    if (recent.length >= 10 || now - (recent.at(-1) || 0) < 700) return socket.emit('chat-error', 'Slow down a little.');
+    socket.data.chatTimes = [...recent, now];
+    const msg = { color, name: game.seats[color].name, text: clean, at: now };
+    game.chat = [...(game.chat || []), msg].slice(-50);
+    dirty.add(game.id);
+    io.to(game.id).emit('chat', msg);
   });
 
   // GIF reactions: players only, from GIPHY/Tenor only, at most one every 3 seconds.
