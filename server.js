@@ -73,8 +73,9 @@ function newGame({ color, minutes, increment, isPublic, name, user, rated, varia
     hk: variants.isHiddenKing(variant) ? variants.freshHiddenKing() : null,
     seats: { w: null, b: null }, // { token, name, userId, rating, sockets:Set }
     isPublic, // listed in the open games lobby while waiting for an opponent
-    rated: !!(rated && user && timed && variant === 'standard'), // variants are casual for now
-    category: store.categoryFor(time),
+    rated: !!(rated && user && timed),
+    category: store.ratingCategory(variant, time), // which rating a rated game counts towards
+    speed: store.categoryFor(time), // bullet / blitz / rapid / classical / casual, for display
     ratingDiff: null,
     notRated: null, // why a rated game didn't count, e.g. too short
     createdAt: Date.now(),
@@ -194,6 +195,7 @@ function publicState(game) {
     players: { w: seatInfo(game, 'w'), b: seatInfo(game, 'b') },
     rated: game.rated,
     category: game.category,
+    speed: game.speed || game.category,
     variant: game.variant || 'standard',
     variantName: variants.VARIANTS[game.variant || 'standard'],
     reviewable: !game.variant || game.variant === 'standard' || game.variant === 'hiddenqueen',
@@ -241,7 +243,7 @@ function serializeGame(game) {
   const seat = (s) => s && { token: s.token, name: s.name, userId: s.userId, rating: s.rating, teamId: s.teamId, coachToken: s.coachToken };
   return {
     v: 1, id: game.id, round: game.round, variant: game.variant, isPublic: game.isPublic, rated: game.rated,
-    category: game.category, ratingDiff: game.ratingDiff, notRated: game.notRated, createdAt: game.createdAt,
+    category: game.category, speed: game.speed, ratingDiff: game.ratingDiff, notRated: game.notRated, createdAt: game.createdAt,
     time: game.time, clocks: currentClocks(game), clockWasRunning: !!clockRunning(game),
     status: game.status, result: game.result, reason: game.reason, lastMove: game.lastMove,
     drawOffer: game.drawOffer, drawOffersMade: game.drawOffersMade, drawBlockedUntil: game.drawBlockedUntil,
@@ -742,7 +744,6 @@ io.on('connection', (socket) => {
       minutes, increment, color: ['w', 'b'].includes(color) ? color : 'random', rated,
       variant: variants.VARIANTS[variant] ? variant : 'standard',
     };
-    if (ch.variant !== 'standard') ch.rated = false;
     ch.timer = setTimeout(() => {
       endChallenge(id);
       emitTo(from, 'challenge:closed', { id, reason: `${target.name} didn't answer.` });

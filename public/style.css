@@ -718,3 +718,4 @@ button:active:not(:disabled), a.btn:active { transform: translateY(1px); }
 .chat-log strong { font-weight: 600; }
 .quick-chat button { padding: 4px 10px; font-size: 0.82rem; }
 .chat .copy { margin: 0; }
+.variant-tabs { margin-top: -6px; } .variant-tabs button { font-size: 0.9rem; }

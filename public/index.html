@@ -194,11 +194,11 @@
       const help = document.getElementById('mode-help');
       const ratedBtn = document.querySelector('#mode [data-r="1"]');
       document.getElementById('variant-help').textContent = VARIANT_HELP[variant];
-      ratedBtn.disabled = !me.user || variant !== 'standard';
-      if ((!me.user || variant !== 'standard') && rated) { rated = false; pick(document.getElementById('mode'), document.querySelector('#mode [data-r="0"]')); }
+      ratedBtn.disabled = !me.user;
+      if (!me.user && rated) { rated = false; pick(document.getElementById('mode'), document.querySelector('#mode [data-r="0"]')); }
       if (!me.accounts) { document.getElementById('mode').closest('fieldset').hidden = true; return; }
-      help.textContent = variant !== 'standard' ? 'Variant games are casual.'
-        : !me.user ? 'Log in to play rated games.'
+      help.textContent = !me.user ? 'Log in to play rated games.'
+        : rated && variant !== 'standard' ? 'Counts towards your rating for this variant. Both players need an account, and it needs a clock.'
         : rated ? 'Counts towards your rating. Both players need an account, and it needs a clock.'
         : "Just for fun. Your rating won't change.";
     }

@@ -356,7 +356,8 @@ function renderPanel() {
   const tc = state.time ? `${state.time.initial / 60000}+${state.time.increment / 1000}` : 'No clock';
   const sub = document.createElement('span');
   sub.className = 'status-sub';
-  sub.textContent = `${state.rated ? 'Rated' : 'Casual'} ${state.category === 'casual' ? '' : CAT[state.category] + ' '}· ${tc}`
+  const speed = state.speed || state.category;
+  sub.textContent = `${state.rated ? 'Rated' : 'Casual'} ${speed === 'casual' || !CAT[speed] ? '' : CAT[speed] + ' '}· ${tc}`
     + (isVariant() ? ` · ${state.variantName}` : '')
     + (state.archived ? ' · Saved game' : '');
   $('status').append(sub);

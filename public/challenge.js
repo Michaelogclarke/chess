@@ -125,7 +125,7 @@
         minutes: Number(on('tc').dataset.m),
         increment: Number(on('tc').dataset.i),
         color: on('color').dataset.c,
-        rated: rated && on('variant').dataset.v === 'standard',
+        rated,
         variant: on('variant').dataset.v,
       });
     };

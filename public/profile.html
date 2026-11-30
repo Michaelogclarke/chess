@@ -40,7 +40,9 @@
   <script>
     const $ = (id) => document.getElementById(id);
     const username = decodeURIComponent(location.pathname.split('/').pop());
-    const CAT = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', classical: 'Classical', casual: 'Casual' };
+    const CAT = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', classical: 'Classical', casual: 'Casual',
+      crazyhouse: 'Crazyhouse', hiddenqueen: 'Hidden Queen', hiddenqueen_nocheck: 'Hidden Queen (No Check)',
+      hiddenking: 'Hidden King', hiddenking_swap: 'Hidden King (Swap)', fog: 'Fog of War' };
     const VARIANT = { hiddenqueen: 'Hidden Queen', hiddenqueen_nocheck: 'Hidden Queen (No Check)', crazyhouse: 'Crazyhouse', fog: 'Fog of War', hiddenking: 'Hidden King', hiddenking_swap: 'Hidden King (Swap)' };
     const fmtTime = (t) => (t ? `${t.initial / 60000}+${t.increment / 1000}` : '∞');
 
@@ -114,7 +116,10 @@
           // Swatch shows the colour this player had.
           td[1].querySelector('.swatch').classList.add(g.color);
           td[1].querySelector('.opp').textContent = g.opponent + (g.opponentRating ? ` (${g.opponentRating})` : '');
-          td[2].textContent = `${CAT[g.category]} ${fmtTime(g.time)}${g.rated ? ' · Rated' : ''}${VARIANT[g.variant] ? ' · ' + VARIANT[g.variant] : ''}`;
+          // Variant games are rated by variant, so their category is the variant name.
+          td[2].textContent = VARIANT[g.variant]
+            ? `${VARIANT[g.variant]} ${fmtTime(g.time)}${g.rated ? ' · Rated' : ''}`
+            : `${CAT[g.category] || 'Casual'} ${fmtTime(g.time)}${g.rated ? ' · Rated' : ''}`;
           if (g.diff !== null) {
             td[3].textContent = (g.diff > 0 ? '+' : '') + g.diff;
             td[3].className = 'num ' + (g.diff > 0 ? 'up' : g.diff < 0 ? 'down' : '');

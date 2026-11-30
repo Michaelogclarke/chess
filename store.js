@@ -3,7 +3,12 @@
 const db = require('./db');
 const glicko2 = require('./glicko2');
 
-const CATEGORIES = ['bullet', 'blitz', 'rapid', 'classical'];
+const SPEEDS = ['bullet', 'blitz', 'rapid', 'classical'];
+// Each variant has one rating of its own, whatever the time control.
+const VARIANT_CATEGORIES = ['crazyhouse', 'hiddenqueen', 'hiddenqueen_nocheck', 'hiddenking', 'hiddenking_swap', 'fog'];
+const CATEGORIES = [...SPEEDS, ...VARIANT_CATEGORIES];
+// Rating category for a game: its variant, or for standard chess its speed.
+const ratingCategory = (variant, time) => (variant && variant !== 'standard' ? variant : categoryFor(time));
 
 // Same speed buckets as Lichess: estimated duration = initial + 40 × increment.
 function categoryFor(time) {
@@ -31,7 +36,8 @@ async function getRatings(userId) {
   const { rows } = await db.query(
     'SELECT category, rating, rd, vol, games, wins, losses, draws FROM ratings WHERE user_id = $1', [userId]);
   const byCat = Object.fromEntries(rows.map((r) => [r.category, r]));
-  return CATEGORIES.map((c) => {
+  // Always the four speeds; variants only once they've been played rated.
+  return CATEGORIES.filter((c) => SPEEDS.includes(c) || byCat[c]?.games > 0).map((c) => {
     const r = byCat[c] || { ...DEFAULT, wins: 0, losses: 0, draws: 0 };
     return { category: c, ...publicRating(r), wins: r.wins, losses: r.losses, draws: r.draws };
   });
@@ -153,4 +159,4 @@ async function avatarKeyFor(username) {
 }
 
 module.exports = {
-  setAvatarKey, avatarKeyFor, CATEGORIES, categoryFor, getRating, getRatings, saveGame, loadGame, leaderboard, profile };
+  setAvatarKey, avatarKeyFor, CATEGORIES, SPEEDS, VARIANT_CATEGORIES, ratingCategory, categoryFor, getRating, getRatings, saveGame, loadGame, leaderboard, profile };
