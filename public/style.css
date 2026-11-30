@@ -704,3 +704,8 @@ button:active:not(:disabled), a.btn:active { transform: translateY(1px); }
 .section-head a { font-size: 0.85rem; color: var(--muted); }
 .quick-actions > a.btn, .quick-actions > button { display: inline-flex; align-items: center; justify-content: center; }
 .pc.moving { z-index: 6; }
+.player .captured { display: inline-flex; align-items: center; flex-wrap: wrap; min-width: 0; margin-right: auto; }
+.player .captured img { width: 18px; height: 18px; margin-right: -6px; }
+.player .captured img + img:not([src$="P.svg"]) { margin-left: 2px; }
+.player .captured .lead { margin-left: 10px; font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+.player .name { flex: 0 1 auto; }
