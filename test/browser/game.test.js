@@ -130,3 +130,16 @@ test('GIF reactions: only GIPHY/Tenor links, shown to the opponent', async () =>
   await b.waitForSelector('#gif-pop-top:not([hidden]) img');
   assert.equal(await b.getAttribute('#gif-pop-top img', 'src'), 'https://media.giphy.com/media/JIX9t2j0ZTN9S/giphy.gif');
 });
+
+test('looking back through moves says whose turn it is in the live game', async () => {
+  const { a, b } = await h.startGame(browser, server.url);
+  await h.playMoves([[a, 'e2', 'e4'], [b, 'e7', 'e5']]);
+  await h.waitMoves(a, 2);
+  await a.keyboard.press('ArrowLeft');
+  assert.equal(await a.textContent('#nav-live'), 'Your move — back to the game ▸');
+  await h.waitMoves(b, 2);
+  await b.keyboard.press('ArrowLeft');
+  assert.equal(await b.textContent('#nav-live'), "Opponent's move — back to the game ▸");
+  await b.keyboard.press('ArrowRight');
+  assert.equal(await b.isHidden('#nav-live'), true, 'hidden again on the live position');
+});

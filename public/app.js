@@ -474,8 +474,10 @@ function renderMoveList() {
   $('nav-next').disabled = $('nav-last').disabled = viewPly === null;
   $('nav-live').hidden = !(viewPly !== null && state.status === 'playing');
   $('nav-live').classList.toggle('urgent', state.status === 'playing' && myColor === state.turn);
-  $('nav-live').textContent = myColor === state.turn && state.status === 'playing'
-    ? "It's your move — back to the game ▸" : 'Back to the game ▸';
+  // While looking back through the moves, say whose turn it is in the live game.
+  $('nav-live').textContent = !myColor ? 'Back to the live game ▸'
+    : state.turn === myColor ? 'Your move — back to the game ▸'
+    : "Opponent's move — back to the game ▸";
 }
 
 function fmt(ms) {
