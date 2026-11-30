@@ -355,6 +355,9 @@ function renderPanel() {
     if (opp && !opp.connected) text += ' · Opponent disconnected';
     if (coachOf) text = `Coaching ${state.players[coachOf]?.name} · ` + (state.turn === coachOf ? 'their move' : "opponent's move");
     else if (!myColor) text = 'Spectating · ' + text;
+    // Looking back through the moves: show that instead of whose turn it is
+    // (the "back to the game" button below the moves still says that).
+    if (viewPly !== null) text = `Viewing move ${viewPly} of ${positions.length - 1}`;
   }
   $('status').textContent = text;
   $('status').classList.toggle('over', state.status === 'over');

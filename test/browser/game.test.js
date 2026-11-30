@@ -140,9 +140,11 @@ test('looking back through moves says whose turn it is in the live game', async 
   await h.waitMoves(a, 2);
   await a.keyboard.press('ArrowLeft');
   assert.equal(await a.textContent('#nav-live'), 'Your move — back to the game ▸');
+  assert.match(await h.status(a), /^Viewing move 1 of 2/, 'status box no longer says "Your move"');
   await h.waitMoves(b, 2);
   await b.keyboard.press('ArrowLeft');
   assert.equal(await b.textContent('#nav-live'), "Opponent's move — back to the game ▸");
   await b.keyboard.press('ArrowRight');
   assert.equal(await b.isHidden('#nav-live'), true, 'hidden again on the live position');
+  assert.match(await h.status(b), /^Opponent's move/);
 });
