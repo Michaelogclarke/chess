@@ -18,6 +18,7 @@
   "homepage": "https://github.com/Michaelogclarke/chess#readme",
   "dependencies": {
     "chess.js": "^1.4.0",
+    "chessops": "^0.15.2",
     "express": "^5.3.0",
     "pg": "^8.23.1",
     "socket.io": "^4.8.4",

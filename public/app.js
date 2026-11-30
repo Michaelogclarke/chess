@@ -151,6 +151,7 @@ socket.on('state', (s) => {
   prevStatus = s.status;
   syncPositions();
   if (s.status !== 'playing') premove = null;
+  if (s.status !== 'playing' || s.turn !== myColor) dropPiece = null;
   if (s.status === 'over' && !wasOver && prevMoves > 0) window.playSound('end');
   if (s.status === 'over' && !review) loadCachedReview();
   render();
@@ -176,6 +177,7 @@ function syncPositions() {
     ? state.positions.map((p, i) => ({
         fen: p.fen,
         fog: p.fog,
+        pockets: p.pockets,
         move: i === 0 ? null : { from: p.from, to: p.to, san: p.san, color: p.color, uci: p.uci },
       }))
     : buildPositions(state.moves);
@@ -220,7 +222,7 @@ function render() {
   const fog = new Set((live ? state.fog : positions[viewPly].fog) || []);
   const hqPick = state.status === 'setup' && myColor && !state.hq?.mine;
   const lastMove = live ? state.lastMove : positions[viewPly].move;
-  const targets = new Set(!live || !selected ? []
+  const targets = new Set(live && dropPiece ? (state.drops?.[dropPiece] || []) : !live || !selected ? []
     : myTurn() ? legalTargets(selected)
     : premoveDests(selected));
   const kingInCheck = shown.inCheck()
@@ -282,6 +284,8 @@ function renderPanel() {
     el.classList.toggle('to-move', state.status === 'playing' && state.turn === c);
     el.querySelector('.clock').hidden = !state.clocks;
   }
+
+  renderPockets();
 
   // Invite box while waiting.
   const waiting = state.status === 'waiting';
@@ -481,6 +485,7 @@ function premoveDests(sq) {
 }
 
 let premove = null; // { from, to }
+let dropPiece = null; // Crazyhouse: pocket piece chosen to drop ('p', 'n', ...)
 function setPremove(from, to) {
   if (!premoveDests(from).includes(to)) {
     selected = ownPiece(to) ? to : null;
@@ -567,6 +572,16 @@ boardEl.addEventListener('pointerdown', (e) => {
   if (!canInteract()) return;
   const sq = squareAt(e.clientX, e.clientY);
   if (!sq) return;
+  if (dropPiece) {
+    const piece = dropPiece;
+    dropPiece = null;
+    if (myTurn() && state.drops?.[piece]?.includes(sq)) {
+      socket.emit('move', { drop: piece, to: sq });
+      selected = null;
+    }
+    render();
+    return;
+  }
   const mine = myTurn();
   if (!mine && !premovesOn()) return;
 
@@ -1015,3 +1030,28 @@ $('coach-copy').onclick = async () => {
 };
 
 socket.on('variant-notice', (text) => window.showToast?.(text, 8000));
+
+// ---------- Crazyhouse pockets ----------
+function renderPockets() {
+  const bottom = orientation(), top = bottom === 'w' ? 'b' : 'w';
+  const pockets = viewPly === null ? state.pockets : positions[viewPly]?.pockets;
+  for (const [id, c] of [['top-pocket', top], ['bottom-pocket', bottom]]) {
+    const el = $(id);
+    el.hidden = state.variant !== 'crazyhouse';
+    if (el.hidden) continue;
+    el.innerHTML = '';
+    const mine = c === myColor;
+    for (const r of ['p', 'n', 'b', 'r', 'q']) {
+      const n = pockets?.[c]?.[r] || 0;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pocket-pc' + (n ? '' : ' none') + (mine && dropPiece === r ? ' on' : '');
+      b.style.backgroundImage = `url(${pieceUrl(c, r)})`;
+      b.title = n ? `${n} in pocket` : 'None in pocket';
+      b.disabled = !mine || !n || !canInteract() || !myTurn() || !state.drops?.[r]?.length;
+      if (n > 1) b.dataset.count = n;
+      b.onclick = () => { dropPiece = dropPiece === r ? null : r; selected = null; render(); };
+      el.appendChild(b);
+    }
+  }
+}

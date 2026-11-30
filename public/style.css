@@ -587,3 +587,26 @@ textarea { font: 0.9rem ui-monospace, monospace; color: var(--text); background:
   pointer-events: none;
 }
 .tag.variant { background: #6b4a9b; }
+
+/* ---------- Crazyhouse pockets ---------- */
+.pocket { display: flex; gap: 4px; padding: 2px 0 6px; min-height: 44px; }
+.pocket[hidden] { display: none; }
+.pocket-pc {
+  position: relative;
+  width: 42px; height: 42px;
+  padding: 0;
+  background: center / 88% no-repeat, var(--panel);
+  border: 2px solid transparent;
+  border-radius: 8px;
+}
+.pocket-pc.none { opacity: 0.25; }
+.pocket-pc:disabled { cursor: default; filter: none; }
+.pocket-pc:not(:disabled):hover { border-color: #4a463f; }
+.pocket-pc.on { border-color: var(--accent); background-color: #3d4a2c; }
+.pocket-pc[data-count]::after {
+  content: attr(data-count);
+  position: absolute; right: -4px; bottom: -4px;
+  min-width: 18px; padding: 0 4px;
+  font-size: 0.75rem; font-weight: 700; line-height: 18px;
+  background: var(--accent); color: #fff; border-radius: 9px;
+}

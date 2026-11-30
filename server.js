@@ -367,6 +367,13 @@ function scheduleFlag(game) {
 
 function checkGameOver(game) {
   const { chess } = game;
+  if (game.variant === 'crazyhouse') {
+    // Never insufficient material in Crazyhouse: captured pieces come back as drops.
+    if (chess.isCheckmate()) endGame(game, chess.turn() === 'w' ? '0-1' : '1-0', 'checkmate');
+    else if (chess.isStalemate()) endGame(game, '1/2-1/2', 'stalemate');
+    else if (chess.isThreefoldRepetition()) endGame(game, '1/2-1/2', 'threefold repetition');
+    return;
+  }
   if (variants.NO_CHECK.has(game.variant)) {
     if (chess.kingCaptured) endGame(game, chess.kingCaptured === 'w' ? '0-1' : '1-0', 'king capture');
     else if (!chess.pseudoMoves(chess.turn()).length) endGame(game, '1/2-1/2', 'no moves left');
@@ -643,7 +650,7 @@ io.on('connection', (socket) => {
     broadcast(game);
   });
 
-  socket.on('move', ({ from, to, promotion } = {}) => {
+  socket.on('move', ({ from, to, promotion, drop } = {}) => {
     if (!isPlayer() || game.status !== 'playing') return;
     if (game.chess.turn() !== color) return socket.emit('state', stateFor(game, socket.id));
     if (game.variant === 'hiddenqueen' && game.status === 'playing') {
@@ -659,7 +666,9 @@ io.on('connection', (socket) => {
     }
     let move;
     try {
-      move = game.chess.move({ from, to, promotion: promotion || 'q' });
+      move = game.variant === 'crazyhouse'
+        ? game.chess.move({ from, to, promotion, drop: typeof drop === 'string' ? drop : undefined })
+        : game.chess.move({ from, to, promotion: promotion || 'q' });
     } catch {
       return socket.emit('state', stateFor(game, socket.id)); // illegal: resync the client
     }
@@ -810,7 +819,7 @@ setInterval(() => {
   }
 }, 60 * 60 * 1000).unref();
 
-db.migrate()
+Promise.all([db.migrate(), variants.ready])
   .then(() => {
     server.listen(PORT, () => console.log(
       `Chess server running on http://localhost:${PORT}` +

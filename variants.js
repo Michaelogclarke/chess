@@ -8,6 +8,7 @@ const VARIANTS = {
   standard: 'Standard',
   hiddenqueen: 'Hidden Queen',
   hiddenqueen_nocheck: 'Hidden Queen (No Check)',
+  crazyhouse: 'Crazyhouse',
   fog: 'Fog of War',
 };
 
@@ -215,7 +216,108 @@ class FogBoard {
 const NO_CHECK = new Set(['fog', 'hiddenqueen_nocheck']);
 const isHiddenQueen = (v) => v === 'hiddenqueen' || v === 'hiddenqueen_nocheck';
 
+// ---------- Crazyhouse ----------
+// Rules come from chessops (Lichess's rules library), which handles drops,
+// pockets and promoted pieces turning back into pawns when captured.
+// chessops is an ES module, so it's loaded once at startup.
+let CH = null;
+const ready = Promise.all([
+  import('chessops/variant'), import('chessops/fen'), import('chessops/san'), import('chessops/util'),
+]).then(([v, f, s, u]) => {
+  CH = { Crazyhouse: v.Crazyhouse, makeFen: f.makeFen, makeSan: s.makeSan, parseSquare: u.parseSquare, makeSquare: u.makeSquare };
+});
+const ROLE = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+const LETTER = Object.fromEntries(Object.entries(ROLE).map(([k, v]) => [v, k]));
+
+class CrazyhouseBoard {
+  constructor() {
+    this.pos = CH.Crazyhouse.default();
+    this._history = [];
+    this.reps = new Map();
+    this.countRepetition();
+  }
+  turn() { return this.pos.turn === 'white' ? 'w' : 'b'; }
+  history() { return this._history.slice(); }
+  inCheck() { return this.pos.isCheck(); }
+  // Plain FEN (no pockets or promoted markers) so the board can be drawn normally.
+  fen() {
+    const full = CH.makeFen(this.pos.toSetup());
+    const [placement, ...rest] = full.split(' ');
+    return [placement.replace(/\[.*\]/, '').replace(/~/g, ''), ...rest].join(' ');
+  }
+  pockets() {
+    const out = {};
+    for (const [c, name] of [['w', 'white'], ['b', 'black']]) {
+      out[c] = {};
+      for (const r of ['p', 'n', 'b', 'r', 'q']) out[c][r] = this.pos.pockets[name][ROLE[r]];
+    }
+    return out;
+  }
+  get(sq) {
+    const p = this.pos.board.get(CH.parseSquare(sq));
+    return p ? { type: LETTER[p.role], color: p.color === 'white' ? 'w' : 'b' } : undefined;
+  }
+  board() {
+    const rows = [];
+    for (let r = 8; r >= 1; r--) {
+      rows.push([...FILES].map((f) => { const p = this.get(f + r); return p ? { ...p, square: f + r } : null; }));
+    }
+    return rows;
+  }
+  countRepetition() {
+    const key = CH.makeFen(this.pos.toSetup()).split(' ').slice(0, 4).join(' ');
+    this.reps.set(key, (this.reps.get(key) || 0) + 1);
+    this.lastRepCount = this.reps.get(key);
+  }
+  // { from, to, promotion } for a normal move, or { drop: 'n', to } to drop from the pocket.
+  move({ from, to, promotion, drop }) {
+    const color = this.turn();
+    let m;
+    if (drop) {
+      if (!ROLE[drop] || drop === 'k') throw new Error('Illegal drop');
+      m = { role: ROLE[drop], to: CH.parseSquare(to) };
+    } else {
+      const piece = this.get(from);
+      const lastRank = to?.[1] === (color === 'w' ? '8' : '1');
+      m = { from: CH.parseSquare(from), to: CH.parseSquare(to) };
+      if (piece?.type === 'p' && lastRank) m.promotion = ROLE[['q', 'r', 'b', 'n'].includes(promotion) ? promotion : 'q'];
+    }
+    if (m.to === undefined || (!drop && m.from === undefined) || !this.pos.isLegal(m)) throw new Error('Illegal move');
+    const captured = drop ? undefined : this.get(to)?.type;
+    let san = CH.makeSan(this.pos, m);
+    if (san.startsWith('@')) san = 'P' + san; // pawn drops are written P@e4
+    this.pos.play(m);
+    this._history.push(san);
+    this.countRepetition();
+    return {
+      from: drop ? null : from, to, san, color, captured,
+      piece: drop || this.get(to)?.type, drop: drop || undefined, promotion: m.promotion ? LETTER[m.promotion] : undefined,
+    };
+  }
+  // Legal moves for the side to move: { moves: {from: [to]}, drops: {piece: [squares]} }.
+  dests(color) {
+    if (color !== this.turn()) return { moves: null, drops: null };
+    const moves = {};
+    for (const [from, set] of this.pos.allDests()) {
+      const list = [...set].map(CH.makeSquare);
+      if (list.length) moves[CH.makeSquare(from)] = list;
+    }
+    const drops = {};
+    const squares = [...this.pos.dropDests()].map(CH.makeSquare);
+    const pocket = this.pockets()[color];
+    for (const r of ['p', 'n', 'b', 'r', 'q']) {
+      if (!pocket[r]) continue;
+      drops[r] = r === 'p' ? squares.filter((q) => q[1] !== '1' && q[1] !== '8') : squares;
+    }
+    return { moves, drops };
+  }
+  isCheckmate() { return this.pos.isCheckmate(); }
+  isStalemate() { return this.pos.isStalemate(); }
+  isThreefoldRepetition() { return this.lastRepCount >= 3; }
+}
+
 function newBoard(variant) {
+  if (variant === 'crazyhouse') return new CrazyhouseBoard();
   return NO_CHECK.has(variant) ? new FogBoard() : new Chess();
 }
 
@@ -328,8 +430,9 @@ function snapshot(game, m, shownSan) {
     color: m?.color || null,
     san: m?.san || null,
     shownSan: shownSan || m?.san || null,
-    uci: m ? m.from + m.to + (m.promotion || '') : null,
+    uci: m ? (m.drop ? m.drop.toUpperCase() + '@' + m.to : m.from + m.to + (m.promotion || '')) : null,
   };
+  if (game.variant === 'crazyhouse') snap.pockets = game.chess.pockets();
   if (isHiddenQueen(game.variant)) snap.hq = JSON.parse(JSON.stringify(game.hq));
   if (game.variant === 'fog') snap.vis = { w: [...game.chess.visible('w')], b: [...game.chess.visible('b')] };
   return snap;
@@ -360,13 +463,16 @@ function viewFor(game, viewer) {
       fen = hideFog(s.fen, s.vis[fogSide]);
       if (i > 0 && s.color !== fogSide) { san = '•••'; from = to = null; }
     }
-    return { fen, san, from, to, color: s.color, uci: over ? s.uci : null, fog };
+    return { fen, san, from, to, color: s.color, uci: over ? s.uci : null, fog, pockets: s.pockets || null };
   });
   const live = positions.at(-1);
 
   let dests = null;
+  let drops = null;
   const turn = game.chess.turn();
-  if (viewer && viewer === turn && game.status === 'playing') {
+  if (game.variant === 'crazyhouse') {
+    if (viewer && viewer === turn && game.status === 'playing') ({ moves: dests, drops } = game.chess.dests(viewer));
+  } else if (viewer && viewer === turn && game.status === 'playing') {
     dests = {};
     // Hidden Queen: offer every move that looks legal from what this player
     // can see; one the hidden queen blocks is refused and reveals it.
@@ -392,11 +498,13 @@ function viewFor(game, viewer) {
     lastMove: live.from ? { from: live.from, to: live.to } : null,
     inCheck: NO_CHECK.has(game.variant) ? false : game.chess.inCheck(),
     dests,
+    drops,
+    pockets: live.pockets,
     fog: live.fog,
     hq,
   };
 }
 
 module.exports = {
-  VARIANTS, NO_CHECK, isHiddenQueen, newBoard, freshHiddenQueen, applyHiddenQueens, hiddenQueenAfterMove, hiddenQueenCheckMove, snapshot, viewFor,
+  VARIANTS, NO_CHECK, isHiddenQueen, newBoard, ready, freshHiddenQueen, applyHiddenQueens, hiddenQueenAfterMove, hiddenQueenCheckMove, snapshot, viewFor,
 };

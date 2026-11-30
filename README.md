@@ -16,6 +16,7 @@ Play chess online in the browser. Join an open game from the lobby, post your ow
 - **Variants** (casual only):
   - *Hidden Queen:* each player keeps their normal queen and, before their first move, secretly picks one pawn to be a second, hidden queen. It moves like a pawn or a queen and looks like a pawn to the opponent. It's revealed when it makes a non-pawn move, reaches the last rank, gives check, or blocks an opponent's move (a move it makes illegal is refused, the queen is revealed and the opponent moves again). If it's captured while hidden, nobody learns it was a queen until the game ends.
   - *Hidden Queen (No Check):* the same, but with no check or checkmate. Nothing is announced and any move is allowed, even walking into a hidden queen's line of fire, so testing moves gives nothing away. Capture the king to win.
+  - *Crazyhouse:* captured pieces switch sides and go into your pocket. On your turn, either move a piece or drop one from your pocket onto any empty square (drops can give check or mate; pawns can't be dropped on the first or last rank). A captured promoted piece goes back to the pocket as a pawn, and dropped rooks can't castle. Click a piece in your pocket, then a highlighted square, to drop it.
   - *Fog of War:* you only see squares your pieces can reach. There's no check; capture the king to win.
 - **Challenges:** the lobby lists who's online. Challenge someone directly with a time control, colour, variant and rated/casual; they get an Accept/Decline pop-up on any page.
 - **Premoves:** queue a move while your opponent thinks. It plays instantly if it's still legal.
@@ -104,7 +105,7 @@ Run `npm start` on your computer, then in another terminal run `npx localtunnel 
 | `public/game.html`, `public/app.js` | Game page: draws the board, handles input, shows clocks, move list and buttons. |
 | `public/review.js` | Game review maths: replays moves, grades each one, works out accuracy. |
 | `public/engine.js` | Runs Stockfish in a Web Worker and talks to it. |
-| `variants.js` | Hidden Queen and Fog of War rules, and what each player is allowed to see. |
+| `variants.js` | Hidden Queen, Fog of War and Crazyhouse rules, and what each player is allowed to see. Crazyhouse rules come from [chessops](https://github.com/niklasf/chessops) (GPLv3). |
 | `public/analysis.html`, `public/analysis.js` | Analysis board and play vs Stockfish. |
 | `public/challenge.js` | Online presence and challenge pop-ups. |
 | `public/style.css` | Styles. |
