@@ -10,7 +10,7 @@
 <body>
   <nav id="nav" class="site-nav"></nav>
   <main class="page">
-    <h1>Leaderboard</h1>
+    <h1>Leaderboard <span id="live" class="live-badge" hidden>● Live</span></h1>
     <div class="tabs" id="cats" role="tablist">
       <button type="button" data-c="bullet">Bullet</button>
       <button type="button" data-c="blitz">Blitz</button>
@@ -27,39 +27,82 @@
     </div>
     <p class="muted small">A "?" means the rating is still provisional: the player hasn't played enough rated games for it to settle. Provisional players are listed after established ones.</p>
   </main>
-  <script>
+  <script type="module">
     const $ = (id) => document.getElementById(id);
     let category = new URLSearchParams(location.search).get('category') || 'blitz';
+    let stopLive = null;
+
+    function renderRows(players) {
+      const tbody = $('board').querySelector('tbody');
+      tbody.innerHTML = '';
+      players.forEach((p, i) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td class="num muted"></td><td><a></a></td><td class="num strong"></td>
+          <td class="num"></td><td class="num hide-sm"></td><td class="num hide-sm"></td><td class="num hide-sm"></td>`;
+        const td = tr.querySelectorAll('td');
+        td[0].textContent = i + 1;
+        const a = td[1].querySelector('a');
+        a.textContent = p.username; // user input: text only
+        a.href = '/u/' + encodeURIComponent(p.username);
+        td[2].textContent = fmtRating(p);
+        td[3].textContent = p.games;
+        td[4].textContent = p.wins; td[5].textContent = p.draws; td[6].textContent = p.losses;
+        tbody.appendChild(tr);
+      });
+      $('empty').hidden = players.length > 0;
+    }
+
+    // Rows straight from the live query (Neon Realtime).
+    const fromLiveRow = (r) => ({
+      username: r.username, rating: Math.round(Number(r.rating)), provisional: Number(r.rd) > 110,
+      games: Number(r.games), wins: Number(r.wins), draws: Number(r.draws), losses: Number(r.losses),
+    });
+
+    async function startLive() {
+      stopLive?.();
+      stopLive = null;
+      $('live').hidden = true;
+      const config = await fetch('/api/config').then((r) => r.json()).catch(() => ({}));
+      if (!config.realtimeUrl) return;
+      const want = category;
+      try {
+        const { subscribeLive } = await import('/build/live.js');
+        const stop = await subscribeLive({
+          url: config.realtimeUrl,
+          fetchSealed: async () => {
+            const res = await fetch('/api/leaderboard/live', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ category: want }),
+            });
+            if (!res.ok) throw new Error('Could not start live updates');
+            return res.json();
+          },
+          onRows: (rows) => { if (want === category) renderRows(rows.map(fromLiveRow)); },
+          onStatus: (status) => {
+            if (want !== category) return;
+            $('live').hidden = status !== 'live';
+            if (status === 'error') $('live').hidden = true;
+          },
+        });
+        if (want === category) stopLive = stop; else stop();
+      } catch (err) {
+        console.warn('Live leaderboard unavailable:', err.message);
+      }
+    }
 
     async function load() {
       document.querySelectorAll('#cats button').forEach((b) => b.classList.toggle('on', b.dataset.c === category));
       history.replaceState(null, '', '/leaderboard?category=' + category);
-      const tbody = $('board').querySelector('tbody');
-      tbody.innerHTML = '';
       try {
         const res = await fetch('/api/leaderboard?category=' + category);
         const data = await res.json();
         if (!res.ok) throw new Error(data.error);
-        data.players.forEach((p, i) => {
-          const tr = document.createElement('tr');
-          tr.innerHTML = `<td class="num muted"></td><td><a></a></td><td class="num strong"></td>
-            <td class="num"></td><td class="num hide-sm"></td><td class="num hide-sm"></td><td class="num hide-sm"></td>`;
-          const td = tr.querySelectorAll('td');
-          td[0].textContent = i + 1;
-          const a = td[1].querySelector('a');
-          a.textContent = p.username;
-          a.href = '/u/' + encodeURIComponent(p.username);
-          td[2].textContent = fmtRating(p);
-          td[3].textContent = p.games;
-          td[4].textContent = p.wins; td[5].textContent = p.draws; td[6].textContent = p.losses;
-          tbody.appendChild(tr);
-        });
-        $('empty').hidden = data.players.length > 0;
+        renderRows(data.players);
         $('err').hidden = true;
       } catch (err) {
         $('err').textContent = 'Could not load the leaderboard. ' + (err.message || '');
         $('err').hidden = false;
       }
+      startLive();
     }
     $('cats').addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;

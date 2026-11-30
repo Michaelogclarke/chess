@@ -1,30 +1,20 @@
-// Accounts: username + password, sessions in a cookie.
-// Passwords are hashed with scrypt; only a hash of each session token is stored.
+// Accounts are Neon Auth (Managed Better Auth) users. The browser signs in
+// with Neon Auth, then trades its short-lived JWT for this app's own session
+// cookie at POST /api/auth/session. The server verifies the JWT against Neon's
+// published keys, links it to a chess profile (username), and from then on the
+// game, sockets and ratings use the app session as before.
+// Only a hash of each session token is stored.
 
 const crypto = require('crypto');
-const { promisify } = require('util');
 const db = require('./db');
+const neon = require('./neon-services');
 
-const scrypt = promisify(crypto.scrypt);
 const COOKIE = 'sid';
 const SESSION_DAYS = 30;
 const USERNAME_RE = /^[A-Za-z0-9_-]{3,20}$/;
 
-async function hashPassword(password) {
-  const salt = crypto.randomBytes(16);
-  const hash = await scrypt(password, salt, 64);
-  return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`;
-}
-
-async function verifyPassword(password, stored) {
-  const [scheme, saltHex, hashHex] = String(stored).split('$');
-  if (scheme !== 'scrypt') return false;
-  const expected = Buffer.from(hashHex, 'hex');
-  const actual = await scrypt(password, Buffer.from(saltHex, 'hex'), expected.length);
-  return crypto.timingSafeEqual(expected, actual);
-}
-
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const accountsEnabled = () => db.enabled && neon.authEnabled;
 
 function parseCookies(header) {
   const out = {};
@@ -59,14 +49,14 @@ async function startSession(res, req, userId) {
   });
 }
 
-// Simple per-IP limit on login/signup attempts to slow down password guessing.
+// Simple per-IP limit on session exchanges.
 const attempts = new Map();
 function rateLimited(ip) {
   const now = Date.now();
   const a = attempts.get(ip);
   if (!a || a.reset < now) { attempts.set(ip, { count: 1, reset: now + 15 * 60000 }); return false; }
   a.count++;
-  return a.count > 20;
+  return a.count > 30;
 }
 setInterval(() => {
   const now = Date.now();
@@ -83,44 +73,33 @@ function routes(app) {
   const requireJson = (req, res, next) =>
     req.is('application/json') ? next() : res.status(415).json({ error: 'Expected JSON' });
 
-  app.post('/api/signup', requireJson, async (req, res, next) => {
+  // Exchange a Neon Auth JWT (Authorization: Bearer) for an app session.
+  // First time for this Neon user: body.username picks their chess name.
+  app.post('/api/auth/session', requireJson, async (req, res, next) => {
     try {
-      if (!db.enabled) return res.status(503).json({ error: 'Accounts are not enabled on this server.' });
+      if (!accountsEnabled()) return res.status(503).json({ error: 'Accounts are not enabled on this server.' });
       if (rateLimited(req.ip)) return res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' });
-      const username = String(req.body.username || '').trim();
-      const password = String(req.body.password || '');
-      if (!USERNAME_RE.test(username)) {
-        return res.status(400).json({ error: 'Username must be 3–20 letters, numbers, - or _.' });
-      }
-      if (password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters.' });
-      if (password.length > 200) return res.status(400).json({ error: 'Password is too long.' });
-      const hash = await hashPassword(password);
-      let user;
-      try {
-        ({ rows: [user] } = await db.query(
-          'INSERT INTO users (username, password_hash) VALUES ($1, $2) RETURNING id, username', [username, hash]));
-      } catch (err) {
-        if (err.code === '23505') return res.status(409).json({ error: 'That username is taken.' });
-        throw err;
+      const bearer = /^Bearer (.+)$/.exec(req.get('authorization') || '')?.[1];
+      if (!bearer) return res.status(401).json({ error: 'Sign in first.' });
+      let claims;
+      try { claims = await neon.verifyAuthToken(bearer); } catch { return res.status(401).json({ error: 'Your sign-in has expired. Please sign in again.' }); }
+
+      let { rows: [user] } = await db.query('SELECT id, username FROM users WHERE auth_user_id = $1', [claims.sub]);
+      if (!user) {
+        const username = String(req.body.username || claims.name || '').trim();
+        if (!USERNAME_RE.test(username)) {
+          return res.status(400).json({ error: 'Choose a username: 3–20 letters, numbers, - or _.', needsUsername: true });
+        }
+        try {
+          ({ rows: [user] } = await db.query(
+            'INSERT INTO users (username, auth_user_id) VALUES ($1, $2) RETURNING id, username', [username, claims.sub]));
+        } catch (err) {
+          if (err.code === '23505') return res.status(409).json({ error: 'That username is taken. Pick another.', needsUsername: true });
+          throw err;
+        }
       }
       await startSession(res, req, user.id);
       res.json({ user });
-    } catch (err) { next(err); }
-  });
-
-  app.post('/api/login', requireJson, async (req, res, next) => {
-    try {
-      if (!db.enabled) return res.status(503).json({ error: 'Accounts are not enabled on this server.' });
-      if (rateLimited(req.ip)) return res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' });
-      const username = String(req.body.username || '').trim();
-      const password = String(req.body.password || '');
-      const { rows: [row] } = await db.query(
-        'SELECT id, username, password_hash FROM users WHERE lower(username) = lower($1)', [username]);
-      if (!row || !(await verifyPassword(password, row.password_hash))) {
-        return res.status(401).json({ error: 'Wrong username or password.' });
-      }
-      await startSession(res, req, row.id);
-      res.json({ user: { id: row.id, username: row.username } });
     } catch (err) { next(err); }
   });
 
@@ -134,4 +113,4 @@ function routes(app) {
   });
 }
 
-module.exports = { routes, userFromCookieHeader };
+module.exports = { routes, userFromCookieHeader, accountsEnabled };

@@ -41,30 +41,47 @@ You need Node.js 18 or newer.
 
 ```bash
 npm install
+npm run build   # bundles the Neon Auth and Realtime browser code into public/build
 npm start
 ```
 
 Open http://localhost:3000. To test online play by yourself, open the invite link in a private window.
 
-Without a database the app runs in guest-only mode: no accounts, ratings or saved games. To turn those on, point it at a Postgres database:
+Without Neon settings the app runs in guest-only mode: no accounts, ratings or saved games. To turn everything on, use the Neon project's variables:
 
 ```bash
-DATABASE_URL=postgres://user:password@localhost/chess npm start
+neon env pull          # writes DATABASE_URL, NEON_AUTH_*, NEON_REALTIME_*, AWS_* to .env.local
+node --env-file=.env.local server.js
 ```
 
-Tables are created automatically on startup.
+Tables are created automatically on startup. `.env.local` holds secrets and is git-ignored.
 
-## Put it online (free, about 15 minutes)
+## Neon services
 
-The game runs on [Render](https://render.com), with accounts, ratings and game history stored in a free [Neon](https://neon.tech) Postgres database. Static hosts like GitHub Pages and serverless hosts like Vercel won't work, because the game needs a server that stays running.
+The app uses four Neon services, declared in `neon.ts` and provisioned with `neon deploy`:
 
-### 1. Create the database on Neon
+| Service | Used for | Code |
+| --- | --- | --- |
+| **Postgres** | Players, ratings, sessions and game history. `pg` (node-postgres) pool on the pooled `DATABASE_URL`; tables are set up over the direct `DATABASE_URL_UNPOOLED`. | `db.js`, `store.js` |
+| **Neon Auth** (Managed Better Auth) | Sign-up and login with email and password. The browser signs in with `@neon/auth`, then trades its JWT (checked against Neon's JWKS) for the app's own session cookie. | `src/client/neon-auth.js`, `auth.js`, `neon-services.js` |
+| **Realtime** | The leaderboard is a live SQL query: it updates on screen the moment a rated game finishes. The server seals the query; the browser subscribes with `@neon/realtime`. | `src/client/live.js`, `public/leaderboard.html`, `neon-services.js` |
+| **Object Storage** | Profile pictures, in the private `uploads` bucket, shown through short-lived signed links. | `neon-services.js`, `public/profile.html` |
 
-1. Sign up at [neon.tech](https://neon.tech) (the free plan is plenty).
-2. Create a project. Pick the region closest to your Render service: Render's default region is Oregon, so choose **AWS US West 2 (Oregon)**. If you choose Frankfurt on Render, pick Frankfurt on Neon too.
-3. On the project dashboard, click **Connect** and copy the connection string. It looks like `postgresql://user:password@ep-xxxx.aws.neon.tech/neondb?sslmode=require`.
+Each service switches on only when its variables are set, so the app still starts without them.
 
-Keep that string private: it's the password to your database.
+## Put it online
+
+The game runs on [Render](https://render.com) (it needs a server that stays running, so static or serverless hosts won't work), with everything stored in Neon.
+
+### 1. Neon
+
+The Neon project is already set up (`neon.ts`). To apply changes to it:
+
+```bash
+npm i -g neon@latest
+neon login
+neon deploy            # provisions what neon.ts declares and refreshes .env.local
+```
 
 ### 2. Deploy on Render
 
@@ -72,14 +89,23 @@ Keep that string private: it's the password to your database.
 
 1. Sign up at [render.com](https://render.com) with your GitHub account.
 2. Click the button above, or in Render choose **New → Blueprint** and pick this repo.
-3. When it asks for `DATABASE_URL`, paste the Neon connection string.
-4. Click **Apply**. Render builds and starts the game and gives you a URL like `https://chess-online-xxxx.onrender.com`.
+3. When Render asks for the environment variables, copy each value from your `.env.local`: `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, `NEON_REALTIME_URL`, `NEON_REALTIME_SECRET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`.
+4. Click **Apply**. Render builds (`npm install && npm run build`) and starts the game, and gives you a URL like `https://chess-online-xxxx.onrender.com`.
 
-The database tables are created on the first start. Every push to `main` redeploys automatically.
+If the service already exists, add the same variables under **Environment** and save; it redeploys by itself.
 
-If you already created the service before adding a database: in Render open the service, go to **Environment**, add `DATABASE_URL` with the Neon string, and save. It redeploys by itself.
+### 3. Tell Neon about your Render address
 
-If the repo is private, the button may not work. Use **New → Blueprint** instead, and give Render access to the repo when it asks.
+Neon only accepts logins and live connections from addresses it trusts. With your Render URL:
+
+```bash
+neon neon-auth domain add https://chess-online-xxxx.onrender.com
+APP_ORIGIN=https://chess-online-xxxx.onrender.com neon deploy --update-existing
+```
+
+The first command lets the login page talk to Neon Auth; the second adds the address to Realtime's allowed origins in `neon.ts`.
+
+If the repo is private, the Deploy button may not work. Use **New → Blueprint** instead, and give Render access to the repo when it asks.
 
 ### Free tier limits
 
@@ -95,8 +121,11 @@ Run `npm start` on your computer, then in another terminal run `npx localtunnel 
 | File | What it does |
 | --- | --- |
 | `server.js` | Express + Socket.IO server. Creates games, gives out seats, validates moves, runs clocks, and ends games. |
-| `db.js` | Postgres connection and table setup. |
-| `auth.js` | Sign-up, login, sessions. Passwords are hashed with scrypt. |
+| `db.js` | Postgres connection (pooled for queries, direct for table setup). |
+| `auth.js` | Trades a Neon Auth login for an app session; sessions and logout. |
+| `neon-services.js` | Neon Auth token checks, Realtime query sealing, Object Storage for avatars. |
+| `neon.ts` | Neon services this app uses (`neon deploy` applies it). |
+| `src/client/` | Browser code for Neon Auth and Realtime, bundled by `npm run build`. |
 | `store.js` | Saving games, updating ratings, leaderboard and profile queries. |
 | `glicko2.js` | The Glicko-2 rating calculation. |
 | `public/index.html` | Lobby: nickname, live list of open games, and the create-game form. |

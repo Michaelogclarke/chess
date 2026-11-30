@@ -10,8 +10,18 @@
 <body>
   <nav id="nav" class="site-nav"></nav>
   <main class="page">
-    <h1 id="name"></h1>
-    <p id="joined" class="muted"></p>
+    <div class="profile-head">
+      <div id="avatar" class="avatar" aria-hidden="true"></div>
+      <div>
+        <h1 id="name"></h1>
+        <p id="joined" class="muted"></p>
+        <label id="avatar-upload" class="avatar-upload" hidden>
+          <span class="btn small-btn">Change picture</span>
+          <input type="file" id="avatar-file" accept="image/png,image/jpeg,image/gif,image/webp">
+          <span id="avatar-status" class="muted small"></span>
+        </label>
+      </div>
+    </div>
     <p id="err" class="error" hidden></p>
 
     <div id="ratings" class="rating-cards"></div>
@@ -31,6 +41,38 @@
     const CAT = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', classical: 'Classical', casual: 'Casual' };
     const fmtTime = (t) => (t ? `${t.initial / 60000}+${t.increment / 1000}` : '∞');
 
+    // Profile picture from Neon Object Storage (the server redirects to a signed link).
+    function showAvatar(name, has) {
+      const box = $('avatar');
+      box.innerHTML = '';
+      if (has) {
+        const img = document.createElement('img');
+        img.className = 'avatar';
+        img.alt = '';
+        img.src = '/api/avatar/' + encodeURIComponent(name) + '?v=' + Date.now();
+        img.onerror = () => { box.textContent = name[0].toUpperCase(); };
+        box.replaceWith(img);
+        img.id = 'avatar';
+      } else {
+        box.textContent = name[0].toUpperCase();
+      }
+    }
+    $('avatar-file').addEventListener('change', async () => {
+      const file = $('avatar-file').files[0];
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) { $('avatar-status').textContent = 'Pictures must be under 2 MB.'; return; }
+      $('avatar-status').textContent = 'Uploading…';
+      try {
+        const res = await fetch('/api/me/avatar', { method: 'POST', headers: { 'Content-Type': file.type }, body: file, credentials: 'same-origin' });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.error || 'Upload failed.');
+        $('avatar-status').textContent = 'Saved.';
+        showAvatar($('name').textContent, true);
+      } catch (err) {
+        $('avatar-status').textContent = err.message;
+      }
+    });
+
     (async () => {
       try {
         const res = await fetch('/api/users/' + encodeURIComponent(username));
@@ -39,6 +81,9 @@
         document.title = p.username + ' · Chess Online';
         $('name').textContent = p.username;
         $('joined').textContent = 'Joined ' + new Date(p.joined).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+        showAvatar(p.username, p.hasAvatar);
+        const [me, config] = await Promise.all([window.mePromise, fetch('/api/config').then((r) => r.json()).catch(() => ({}))]);
+        if (config.avatars && me.user && me.user.username.toLowerCase() === p.username.toLowerCase()) $('avatar-upload').hidden = false;
 
         for (const r of p.ratings) {
           const card = document.createElement('a');
