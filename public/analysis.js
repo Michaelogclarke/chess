@@ -3,7 +3,7 @@
 import { Chess } from '/vendor/chess.js';
 import { winPct } from '/review.js';
 import { Engine } from '/engine.js';
-import { animateMove } from '/anim.js';
+import { animateMove, snapshotPieces } from '/anim.js';
 
 const $ = (id) => document.getElementById(id);
 const boardEl = $('board');
@@ -87,6 +87,7 @@ function render() {
   const last = line[ply];
   const targets = new Set(selected ? c.moves({ square: selected, verbose: true }).map((m) => m.to) : []);
   const check = c.inCheck() ? c.board().flat().find((p) => p && p.type === 'k' && p.color === c.turn())?.square : null;
+  const piecesBefore = snapshotPieces(boardEl);
   boardEl.innerHTML = '';
   boardEl.classList.toggle('blindfold', !!window.settings.get('blindfold'));
   squares().forEach((sq, i) => {
@@ -118,7 +119,7 @@ function render() {
   // Slide the piece when stepping exactly one move forward.
   if (!skipAnimation && line[ply] && ply === animPly + 1 && line[ply].fen !== animFen) {
     const prev = line[ply - 1] && new Chess(line[ply - 1].fen);
-    animateMove(boardEl, { from: line[ply].from, to: line[ply].to, san: line[ply].san, color: prev?.turn() });
+    animateMove(boardEl, { from: line[ply].from, to: line[ply].to, san: line[ply].san, color: prev?.turn() }, piecesBefore);
   }
   skipAnimation = false;
   animPly = ply;

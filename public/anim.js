@@ -12,9 +12,32 @@ function castleRook(san, color) {
   return san.startsWith('O-O-O') ? { from: 'a' + rank, to: 'd' + rank } : { from: 'h' + rank, to: 'f' + rank };
 }
 
+// Pieces currently drawn on the board ({ square: background-image }), taken
+// just before the board is redrawn so a captured piece can fade out.
+export function snapshotPieces(boardEl) {
+  const out = new Map();
+  for (const sq of boardEl.querySelectorAll('.sq')) {
+    const pc = sq.querySelector('.pc');
+    if (pc) out.set(sq.dataset.sq, pc.style.backgroundImage);
+  }
+  return out;
+}
+
+function fadeOut(boardEl, square, image, ms) {
+  const sq = boardEl.querySelector(`[data-sq="${square}"]`);
+  if (!sq || !image) return;
+  const ghost = document.createElement('span');
+  ghost.className = 'pc captured-ghost';
+  ghost.style.backgroundImage = image;
+  sq.appendChild(ghost);
+  ghost.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(0.85)' }], { duration: ms, easing: 'ease-in' })
+    .onfinish = () => ghost.remove();
+}
+
 // move: { from, to, san, color }. A drop (from null) pops in; anything with
-// no visible start (e.g. a hidden Fog of War move) is skipped.
-export function animateMove(boardEl, move) {
+// no visible start (e.g. a hidden Fog of War move) is skipped. `before` (from
+// snapshotPieces) lets a captured piece fade out where it stood.
+export function animateMove(boardEl, move, before) {
   const ms = animationMs();
   if (!ms || !move || !move.to || move.from === move.to) return;
   if (move.san === '•••') return;
@@ -28,6 +51,15 @@ export function animateMove(boardEl, move) {
     const pc = square(move.to)?.querySelector('.pc');
     pc?.animate([{ transform: 'scale(0.55)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: ms, easing: 'ease-out' });
     return;
+  }
+  // Captures: the piece on the target square, or the pawn taken en passant.
+  if (before && move.from) {
+    const moving = before.get(move.from);
+    if (before.has(move.to) && before.get(move.to) !== moving) fadeOut(boardEl, move.to, before.get(move.to), ms);
+    else if (/\/[wb]P\.svg/.test(moving || '') && move.from[0] !== move.to[0]) {
+      const passed = move.to[0] + move.from[1]; // en passant: the pawn beside
+      if (before.has(passed) && !boardEl.querySelector(`[data-sq="${passed}"] .pc`)) fadeOut(boardEl, passed, before.get(passed), ms);
+    }
   }
   for (const { from, to } of slides) {
     const fromEl = square(from), toEl = square(to);

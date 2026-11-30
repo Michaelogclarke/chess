@@ -1,7 +1,7 @@
 // Game page client. The server is the source of truth; this file draws the
 // board, handles clicks/drags, and sends move requests.
 import { Chess } from '/vendor/chess.js';
-import { animateMove } from '/anim.js';
+import { animateMove, snapshotPieces } from '/anim.js';
 import {
   buildPositions, analysePositions, classifyMoves, summary, winPct, formatEval, LABELS,
 } from '/review.js';
@@ -244,6 +244,7 @@ function render() {
   boardEl.classList.toggle('blindfold', !!window.settings.get('blindfold'));
 
   const squares = squaresInOrder();
+  const piecesBefore = snapshotPieces(boardEl);
   boardEl.innerHTML = '';
   squares.forEach((sq, i) => {
     const el = document.createElement('div');
@@ -283,7 +284,7 @@ function render() {
   const ply = shownPly();
   const gameKey = `${state.id}|${positions[0]?.fen}`;
   if (!skipAnimation && gameKey === animGameKey && ply === animPly + 1) {
-    animateMove(boardEl, positions[ply]?.move || lastMove);
+    animateMove(boardEl, positions[ply]?.move || lastMove, piecesBefore);
   }
   skipAnimation = false;
   animGameKey = gameKey;
