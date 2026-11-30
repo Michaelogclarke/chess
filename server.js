@@ -130,6 +130,20 @@ function isAllowedGif(url) {
   } catch { return false; }
 }
 
+// How long a player must be disconnected before their opponent can claim.
+const LEAVE_CLAIM_MS = Number(process.env.LEAVE_CLAIM_MS) || 60000; // shorter only in tests
+function markGone(game, seat) {
+  if (!seat || seat.goneAt) return;
+  seat.goneAt = Date.now();
+  clearTimeout(seat.claimTimer);
+  seat.claimTimer = setTimeout(() => broadcast(game), LEAVE_CLAIM_MS + 100);
+}
+function markBack(seat) {
+  if (!seat) return;
+  seat.goneAt = null;
+  clearTimeout(seat.claimTimer);
+}
+
 function newSeat(token, user, name) {
   return {
     token,
@@ -214,6 +228,8 @@ function seatInfo(game, c) {
     rating: s.rating,
     coached: !!s.coachSockets?.size,
     connected: game.archived ? true : s.sockets.size > 0,
+    // Gone for a minute during a game: the opponent may claim the win.
+    claimable: !!(s.goneAt && game.status === 'playing' && Date.now() - s.goneAt >= LEAVE_CLAIM_MS),
   };
 }
 
@@ -278,7 +294,11 @@ async function restoreLiveGames() {
     try {
       const game = restoreGame(typeof data === 'string' ? JSON.parse(data) : data);
       games.set(id, game);
-      if (game.status === 'playing') scheduleFlag(game);
+      if (game.status === 'playing') {
+        scheduleFlag(game);
+        // Everyone gets the usual minute to reconnect after a restart.
+        for (const c of ['w', 'b']) markGone(game, game.seats[c]);
+      }
       n++;
     } catch (err) {
       console.error('Could not restore game', id, err.message);
@@ -826,6 +846,7 @@ io.on('connection', (socket) => {
     if (color) {
       const seat = game.seats[color];
       seat.sockets.add(socket.id);
+      markBack(seat);
       socket.join(seat.teamId);
       // Took this seat as a guest, then logged in: attach the account so the
       // game is saved to their profile (casual games only; not both seats).
@@ -955,6 +976,16 @@ io.on('connection', (socket) => {
     io.to(game.id).emit('gif', { color, url });
   });
 
+  // Opponent gone for a minute: take the win, or call it a draw.
+  socket.on('claim', (kind) => {
+    if (!isPlayer() || game.status !== 'playing') return;
+    const opp = game.seats[other(color)];
+    if (!opp?.goneAt || Date.now() - opp.goneAt < LEAVE_CLAIM_MS || opp.sockets.size) return;
+    if (kind === 'draw') endGame(game, '1/2-1/2', 'opponent left');
+    else endGame(game, color === 'w' ? '1-0' : '0-1', 'opponent leaving');
+    broadcast(game);
+  });
+
   socket.on('resign', () => {
     if (!isPlayer() || (game.status !== 'playing' && game.status !== 'setup')) return;
     endGame(game, color === 'w' ? '0-1' : '1-0', 'resignation');
@@ -1021,6 +1052,7 @@ io.on('connection', (socket) => {
     if (!game) return;
     for (const c of ['w', 'b']) {
       game.seats[c]?.sockets.delete(socket.id);
+      if (game.seats[c] && !game.seats[c].sockets.size && game.status === 'playing') markGone(game, game.seats[c]);
       game.seats[c]?.coachSockets?.delete(socket.id);
     }
     broadcast(game);

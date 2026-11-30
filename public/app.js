@@ -377,6 +377,7 @@ function renderPanel() {
 
   // Notices: why you're spectating, or why a rated game didn't count.
   const oppColor = myColor === 'w' ? 'b' : 'w';
+  renderClaim(state.status === 'playing' && myColor && state.players[oppColor]?.claimable);
   const coachNotice = myColor && state.players[oppColor]?.coached ? `${state.players[oppColor].name} has a coach watching.` : null;
   const notice = state.notRated || (joinNotice && joinNotice.startsWith('That coach') ? joinNotice : null)
     || (!myColor && !coachOf && state.status === 'waiting' ? joinNotice : null) || coachNotice;
@@ -1126,3 +1127,25 @@ function renderPockets() {
 }
 
 $('swap-btn').onclick = () => { swapMode = !swapMode; selected = null; render(); };
+
+// ---------- opponent left: claim the win or a draw ----------
+function renderClaim(show) {
+  let box = $('claim');
+  if (!show) { if (box) { box.hidden = true; delete box.dataset.dismissed; } return; }
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'claim';
+    box.className = 'card offer';
+    box.innerHTML = `<span>Your opponent has been gone for over a minute.</span>
+      <div class="btns"><button class="primary" data-k="win">Claim victory</button><button data-k="draw">Call it a draw</button>
+      <button data-k="wait">Keep waiting</button></div>`;
+    box.addEventListener('click', (e) => {
+      const k = e.target.closest('button')?.dataset.k;
+      if (k === 'wait') { box.hidden = true; box.dataset.dismissed = '1'; }
+      else if (k) socket.emit('claim', k);
+    });
+    $('status').after(box);
+  }
+  if (box.dataset.dismissed) return;
+  box.hidden = false;
+}
