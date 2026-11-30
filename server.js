@@ -70,6 +70,7 @@ function newGame({ color, minutes, increment, isPublic, name, user, rated, varia
     variant,
     chess: variants.newBoard(variant),
     hq: variants.isHiddenQueen(variant) ? variants.freshHiddenQueen() : null,
+    hk: variants.isHiddenKing(variant) ? variants.freshHiddenKing() : null,
     seats: { w: null, b: null }, // { token, name, userId, rating, sockets:Set }
     isPublic, // listed in the open games lobby while waiting for an opponent
     rated: !!(rated && user && timed && variant === 'standard'), // variants are casual for now
@@ -379,7 +380,10 @@ function checkGameOver(game) {
     return;
   }
   if (variants.NO_CHECK.has(game.variant)) {
-    if (chess.kingCaptured) endGame(game, chess.kingCaptured === 'w' ? '0-1' : '1-0', 'king capture');
+    if (chess.kingCaptured) {
+      endGame(game, chess.kingCaptured === 'w' ? '0-1' : '1-0',
+        variants.isHiddenKing(game.variant) ? 'hidden king capture' : 'king capture');
+    }
     else if (!chess.pseudoMoves(chess.turn()).length) endGame(game, '1/2-1/2', 'no moves left');
     return;
   }
@@ -558,6 +562,7 @@ function loadArchived(id) {
       const game = {
         id, archived: true, round: 0, chess, isPublic: false,
         variant, snaps, hq: snaps ? snaps.at(-1).hq || variants.freshHiddenQueen() : null,
+        hk: snaps ? snaps.at(-1).hk || variants.freshHiddenKing() : null,
         seats: {
           w: seat(g.white_name, g.white_id, g.white_rating, g.white_diff),
           b: seat(g.black_name, g.black_id, g.black_rating, g.black_diff),
@@ -756,14 +761,14 @@ io.on('connection', (socket) => {
       if (!seat.userId && name) seat.name = cleanName(name); // guests can change nickname
     }
     if (game.status === 'waiting' && game.seats.w && game.seats.b) {
-      game.status = variants.isHiddenQueen(game.variant) ? 'setup' : 'playing';
+      game.status = variants.isHiddenQueen(game.variant) || variants.isHiddenKing(game.variant) ? 'setup' : 'playing';
     }
 
     socket.emit('joined', { color, token: newToken || (color && game.seats[color].token), notice });
     broadcast(game);
   });
 
-  socket.on('move', ({ from, to, promotion, drop } = {}) => {
+  socket.on('move', ({ from, to, promotion, drop, swap } = {}) => {
     if (!isPlayer() || game.status !== 'playing') return;
     if (game.chess.turn() !== color) return socket.emit('state', stateFor(game, socket.id));
     if (game.variant === 'hiddenqueen' && game.status === 'playing') {
@@ -779,13 +784,22 @@ io.on('connection', (socket) => {
     }
     let move;
     try {
-      move = game.variant === 'crazyhouse'
-        ? game.chess.move({ from, to, promotion, drop: typeof drop === 'string' ? drop : undefined })
-        : game.chess.move({ from, to, promotion: promotion || 'q' });
+      if (swap !== undefined) {
+        // Hidden King (Swap): once per game, make another piece the (visible) king.
+        if (!variants.hiddenKingCanSwap(game, color, swap)) throw new Error('Illegal swap');
+        move = game.chess.swapToKing(swap);
+      } else {
+        move = game.variant === 'crazyhouse'
+          ? game.chess.move({ from, to, promotion, drop: typeof drop === 'string' ? drop : undefined })
+          : game.chess.move({ from, to, promotion: promotion || 'q' });
+      }
     } catch {
       return socket.emit('state', stateFor(game, socket.id)); // illegal: resync the client
     }
-    if (variants.isHiddenQueen(game.variant)) {
+    if (variants.isHiddenKing(game.variant)) {
+      variants.hiddenKingAfterMove(game, move);
+      game.snaps.push(variants.snapshot(game, move));
+    } else if (variants.isHiddenQueen(game.variant)) {
       const shown = variants.hiddenQueenAfterMove(game, move);
       game.snaps.push(variants.snapshot(game, move, shown));
     } else if (game.snaps) {
@@ -804,6 +818,19 @@ io.on('connection', (socket) => {
     if (game.drawOffer && game.drawOffer !== color) declineDraw(game); // moving declines
     checkGameOver(game);
     scheduleFlag(game);
+    broadcast(game);
+  });
+
+  // Hidden King: each player secretly picks the piece that is really their king.
+  socket.on('hk:pick', (square) => {
+    if (!isPlayer() || !variants.isHiddenKing(game.variant) || game.status !== 'setup') return;
+    const p = typeof square === 'string' && /^[a-h][1-8]$/.test(square) ? game.chess.get(square) : null;
+    if (!p || p.color !== color || game.hk[color].square) return;
+    game.hk[color].square = square;
+    if (game.hk.w.square && game.hk.b.square) {
+      game.snaps = [variants.snapshot(game)];
+      game.status = 'playing';
+    }
     broadcast(game);
   });
 
@@ -880,8 +907,9 @@ io.on('connection', (socket) => {
       game.chess = variants.newBoard(game.variant);
       game.clocks = game.time ? { w: game.time.initial, b: game.time.initial } : null;
       game.turnStartedAt = null;
-      game.status = variants.isHiddenQueen(game.variant) ? 'setup' : 'playing';
+      game.status = variants.isHiddenQueen(game.variant) || variants.isHiddenKing(game.variant) ? 'setup' : 'playing';
       if (variants.isHiddenQueen(game.variant)) game.hq = variants.freshHiddenQueen();
+      if (variants.isHiddenKing(game.variant)) game.hk = variants.freshHiddenKing();
       if (game.snaps) game.snaps = [variants.snapshot(game)];
       game.round++;
       game.result = game.reason = game.lastMove = game.drawOffer = game.rematchOffer = null;

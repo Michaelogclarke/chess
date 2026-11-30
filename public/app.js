@@ -220,7 +220,11 @@ function render() {
   const live = viewPly === null;
   const shown = live ? chess : makeBoard(positions[viewPly].fen, false);
   const fog = new Set((live ? state.fog : positions[viewPly].fog) || []);
-  const hqPick = state.status === 'setup' && myColor && !state.hq?.mine;
+  const isHK = state.variant?.startsWith('hiddenking');
+  // Setup: pick your hidden queen (a pawn) or hidden king (any piece).
+  const hqPick = state.status === 'setup' && myColor && !(isHK ? state.hk?.mine : state.hq?.mine);
+  // Hidden King (Swap): choosing which piece becomes your king.
+  const swapPick = live && swapMode && state.hk?.canSwap;
   const lastMove = live ? state.lastMove : positions[viewPly].move;
   const targets = new Set(live && dropPiece ? (state.drops?.[dropPiece] || []) : !live || !selected ? []
     : myTurn() ? legalTargets(selected)
@@ -244,6 +248,8 @@ function render() {
     if (sq === kingInCheck) el.classList.add('check');
     if (fog.has(sq)) el.classList.add('fog');
     if (state.hq?.mine === sq) el.classList.add('hq-mine');
+    // Hidden King: your own king is marked; both are shown when the game ends.
+    if (live && (state.hk?.mine === sq || (state.hk?.royal && Object.values(state.hk.royal).includes(sq)))) el.classList.add('hk-mine');
 
     const piece = shown.get(sq);
     if (piece) {
@@ -253,7 +259,8 @@ function render() {
       el.appendChild(p);
     }
     if (targets.has(sq)) el.classList.add(piece ? 'capture' : 'target');
-    if (hqPick && piece?.type === 'p' && piece.color === myColor) el.classList.add('hq-pick');
+    if (hqPick && piece?.color === myColor && (isHK || piece.type === 'p')) el.classList.add('hq-pick');
+    if (swapPick && piece?.color === myColor && sq !== state.hk.mine) el.classList.add('hq-pick');
 
     // Coordinates on the edge squares.
     if (i % 8 === 0) el.insertAdjacentHTML('beforeend', `<span class="coord rank">${sq[1]}</span>`);
@@ -298,6 +305,11 @@ function renderPanel() {
     text = !myColor ? 'Waiting for players…'
       : state.isPublic ? 'Waiting for an opponent. Your game is listed in the lobby.'
       : 'Waiting for your opponent to join…';
+  } else if (state.status === 'setup' && state.variant?.startsWith('hiddenking')) {
+    text = !myColor ? 'Players are choosing their hidden kings…'
+      : state.hk?.mine ? `Your hidden king is the piece on ${state.hk.mine}. Waiting for your opponent to choose…`
+      : 'Choose your hidden king: click any of your pieces. There are no kings on the board; if your opponent captures this piece, you lose. They can\'t see which one it is.'
+        + (state.variant === 'hiddenking_swap' ? ' Once per game you can swap: another piece becomes a visible king that moves like a king.' : '');
   } else if (state.status === 'setup') {
     text = !myColor ? 'Players are choosing their hidden queens…'
       : state.hq?.mine ? `Your hidden queen is the ${state.hq.mine} pawn. Waiting for your opponent to choose…`
@@ -324,6 +336,17 @@ function renderPanel() {
     + (isVariant() ? ` · ${state.variantName}` : '')
     + (state.archived ? ' · Saved game' : '');
   $('status').append(sub);
+  if (state.variant?.startsWith('hiddenking') && state.status === 'playing' && state.hk?.mine) {
+    const hint = document.createElement('span');
+    hint.className = 'status-sub';
+    const p = chess.get(state.hk.mine);
+    const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+    hint.textContent = swapMode && state.hk.canSwap
+      ? '♚ Swap: click the piece that should become your king (it will move like a king and everyone will see it). Click Swap again to cancel.'
+      : `♚ Your hidden king is the ${p ? NAMES[p.type] : 'piece'} on ${state.hk.mine}. If it's captured, you lose.`
+        + (state.hk.swapped?.[myColor] ? ' (You have used your swap.)' : '');
+    $('status').append(hint);
+  }
   if (state.variant?.startsWith('hiddenqueen') && state.status === 'playing' && state.hq?.mine && !state.hq.revealed?.[myColor]) {
     const hint = document.createElement('span');
     hint.className = 'status-sub';
@@ -376,6 +399,9 @@ function renderPanel() {
   }
   $('rematch').hidden = !(state.status === 'over' && myColor);
   $('gif-btn').hidden = !(myColor && !state.archived && state.status !== 'waiting');
+  $('swap-btn').hidden = !state.hk?.canSwap;
+  $('swap-btn').textContent = swapMode ? 'Cancel swap' : '♚ Swap king (once)';
+  if (!state.hk?.canSwap) swapMode = false;
   $('coach-btn').hidden = !(myColor && !state.rated && !state.archived && state.status !== 'over') || !$('coach-card').hidden;
   if (state.players[myColor]?.coached) $('coach-btn').textContent = 'Coach connected ✓';
   $('rematch').disabled = state.rematchOffer === myColor;
@@ -486,6 +512,7 @@ function premoveDests(sq) {
 
 let premove = null; // { from, to }
 let dropPiece = null; // Crazyhouse: pocket piece chosen to drop ('p', 'n', ...)
+let swapMode = false; // Hidden King (Swap): picking the piece that becomes the king
 function setPremove(from, to) {
   if (!premoveDests(from).includes(to)) {
     selected = ownPiece(to) ? to : null;
@@ -562,11 +589,32 @@ boardEl.addEventListener('pointerdown', (e) => {
   if (shapes.length) { shapes = []; shapesChanged(); }
   // Looking at an old position: touching the board jumps back to the game.
   if (viewPly !== null && state?.status === 'playing') { goTo(null); return; }
+  // Hidden King setup: click any of your pieces.
+  if (state?.status === 'setup' && myColor && state.variant?.startsWith('hiddenking') && !state.hk?.mine) {
+    const sq = squareAt(e.clientX, e.clientY);
+    const p = sq && chess.get(sq);
+    if (p && p.color === myColor) socket.emit('hk:pick', sq);
+    return;
+  }
   // Hidden Queen setup: click one of your pawns.
   if (state?.status === 'setup' && myColor && !state.hq?.mine) {
     const sq = squareAt(e.clientX, e.clientY);
     const p = sq && chess.get(sq);
     if (p && p.type === 'p' && p.color === myColor) socket.emit('hq:pick', sq);
+    return;
+  }
+  // Hidden King (Swap): choosing the piece that becomes your king.
+  if (swapMode && state?.hk?.canSwap && viewPly === null) {
+    const sq = squareAt(e.clientX, e.clientY);
+    const p = sq && chess.get(sq);
+    if (p && p.color === myColor && sq !== state.hk.mine) {
+      const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen' };
+      if (confirm(`Make your ${NAMES[p.type] || 'piece'} on ${sq} your king? It will move only like a king, everyone will see it, and this uses your move. You can only swap once.`)) {
+        socket.emit('move', { swap: sq });
+      }
+      swapMode = false;
+      render();
+    }
     return;
   }
   if (!canInteract()) return;
@@ -1055,3 +1103,5 @@ function renderPockets() {
     }
   }
 }
+
+$('swap-btn').onclick = () => { swapMode = !swapMode; selected = null; render(); };

@@ -9,6 +9,8 @@ const VARIANTS = {
   hiddenqueen: 'Hidden Queen',
   hiddenqueen_nocheck: 'Hidden Queen (No Check)',
   crazyhouse: 'Crazyhouse',
+  hiddenking: 'Hidden King',
+  hiddenking_swap: 'Hidden King (Swap)',
   fog: 'Fog of War',
 };
 
@@ -48,10 +50,10 @@ const withPlacement = (fen, cells) => [compress(cells), ...fen.split(' ').slice(
 
 // ---------- Fog of War board ----------
 class FogBoard {
-  constructor() {
-    this.cells = expand(START); // 'P','n', ... or null
+  constructor(fen = START) {
+    this.cells = expand(fen); // 'P','n', ... or null
     this._turn = 'w';
-    this.castling = 'KQkq';
+    this.castling = fen.split(' ')[2] === '-' ? '' : fen.split(' ')[2];
     this.ep = null;
     this.half = 0;
     this.full = 1;
@@ -150,6 +152,22 @@ class FogBoard {
     return out;
   }
 
+  // Hidden King (Swap): turn one of your pieces into a king, as your move.
+  swapToKing(sq) {
+    const color = this._turn;
+    const i = idx(sq);
+    const p = this.pieceAt(i);
+    if (!p || p.color !== color) throw new Error('Illegal swap');
+    this.cells[i] = color === 'w' ? 'K' : 'k';
+    const san = `${p.type === 'p' ? '' : p.type.toUpperCase()}${sq}=K`;
+    this.ep = null;
+    this.half++;
+    if (color === 'b') this.full++;
+    this._turn = color === 'w' ? 'b' : 'w';
+    this._history.push(san);
+    return { from: sq, to: sq, san, color, piece: 'k', swap: true };
+  }
+
   move({ from, to, promotion }) {
     const color = this._turn;
     const m = this.pseudoMoves(color).find((x) => x.from === from && x.to === to);
@@ -213,8 +231,11 @@ class FogBoard {
 }
 
 // Variants without check (you can leave your king attacked; capture it to win).
-const NO_CHECK = new Set(['fog', 'hiddenqueen_nocheck']);
+const NO_CHECK = new Set(['fog', 'hiddenqueen_nocheck', 'hiddenking', 'hiddenking_swap']);
 const isHiddenQueen = (v) => v === 'hiddenqueen' || v === 'hiddenqueen_nocheck';
+const isHiddenKing = (v) => v === 'hiddenking' || v === 'hiddenking_swap';
+// Hidden King starts with no kings (and so no castling).
+const NO_KINGS = 'rnbq1bnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR w - - 0 1';
 
 // ---------- Crazyhouse ----------
 // Rules come from chessops (Lichess's rules library), which handles drops,
@@ -318,7 +339,40 @@ class CrazyhouseBoard {
 
 function newBoard(variant) {
   if (variant === 'crazyhouse') return new CrazyhouseBoard();
+  if (isHiddenKing(variant)) return new FogBoard(NO_KINGS);
   return NO_CHECK.has(variant) ? new FogBoard() : new Chess();
+}
+
+// ---------- Hidden King ----------
+// No kings on the board. Each player secretly picks one piece as their king;
+// capturing it wins. In the Swap version, once per game (as your move) you
+// can make another of your pieces a visible king: it moves only like a king
+// and becomes the piece that must not be captured; the old one is ordinary.
+function freshHiddenKing() {
+  return { w: { square: null, swapped: false }, b: { square: null, swapped: false } };
+}
+
+// After a move: follow each royal piece, and end the game if one is captured.
+function hiddenKingAfterMove(game, m) {
+  const opp = m.color === 'w' ? 'b' : 'w';
+  const mine = game.hk[m.color];
+  if (m.swap) {
+    mine.square = m.to;
+    mine.swapped = true;
+    return;
+  }
+  if (m.from === mine.square) mine.square = m.to;
+  const takenSquare = m.ep ? m.to[0] + m.from[1] : m.to; // en passant takes the pawn beside
+  if (m.captured && takenSquare === game.hk[opp].square) {
+    game.hk[opp].captured = true;
+    game.chess.kingCaptured = opp;
+  }
+}
+
+function hiddenKingCanSwap(game, color, sq) {
+  if (game.variant !== 'hiddenking_swap' || game.hk[color].swapped) return false;
+  const p = typeof sq === 'string' && /^[a-h][1-8]$/.test(sq) ? game.chess.get(sq) : null;
+  return !!p && p.color === color && sq !== game.hk[color].square;
 }
 
 // ---------- Hidden Queen ----------
@@ -434,6 +488,7 @@ function snapshot(game, m, shownSan) {
   };
   if (game.variant === 'crazyhouse') snap.pockets = game.chess.pockets();
   if (isHiddenQueen(game.variant)) snap.hq = JSON.parse(JSON.stringify(game.hq));
+  if (isHiddenKing(game.variant)) snap.hk = JSON.parse(JSON.stringify(game.hk));
   if (game.variant === 'fog') snap.vis = { w: [...game.chess.visible('w')], b: [...game.chess.visible('b')] };
   return snap;
 }
@@ -491,6 +546,20 @@ function viewFor(game, viewer) {
     };
   }
 
+  let hk = null;
+  if (isHiddenKing(game.variant)) {
+    const turn = game.chess.turn();
+    hk = {
+      picked: { w: !!game.hk.w.square, b: !!game.hk.b.square },
+      // Your own king is marked for you; both are shown once the game ends.
+      mine: viewer && !over ? game.hk[viewer].square : null,
+      royal: over ? { w: game.hk.w.square, b: game.hk.b.square } : null,
+      swapped: { w: game.hk.w.swapped, b: game.hk.b.swapped },
+      canSwap: !!(viewer && game.variant === 'hiddenking_swap' && game.status === 'playing'
+        && turn === viewer && !game.hk[viewer].swapped),
+    };
+  }
+
   return {
     fen: live.fen,
     moves: positions.slice(1).map((p) => p.san),
@@ -502,9 +571,10 @@ function viewFor(game, viewer) {
     pockets: live.pockets,
     fog: live.fog,
     hq,
+    hk,
   };
 }
 
 module.exports = {
-  VARIANTS, NO_CHECK, isHiddenQueen, newBoard, ready, freshHiddenQueen, applyHiddenQueens, hiddenQueenAfterMove, hiddenQueenCheckMove, snapshot, viewFor,
+  VARIANTS, NO_CHECK, isHiddenQueen, isHiddenKing, freshHiddenKing, hiddenKingAfterMove, hiddenKingCanSwap, newBoard, ready, freshHiddenQueen, applyHiddenQueens, hiddenQueenAfterMove, hiddenQueenCheckMove, snapshot, viewFor,
 };

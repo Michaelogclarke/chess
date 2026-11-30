@@ -39,7 +39,7 @@
     const $ = (id) => document.getElementById(id);
     const username = decodeURIComponent(location.pathname.split('/').pop());
     const CAT = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', classical: 'Classical', casual: 'Casual' };
-    const VARIANT = { hiddenqueen: 'Hidden Queen', hiddenqueen_nocheck: 'Hidden Queen (No Check)', crazyhouse: 'Crazyhouse', fog: 'Fog of War' };
+    const VARIANT = { hiddenqueen: 'Hidden Queen', hiddenqueen_nocheck: 'Hidden Queen (No Check)', crazyhouse: 'Crazyhouse', fog: 'Fog of War', hiddenking: 'Hidden King', hiddenking_swap: 'Hidden King (Swap)' };
     const fmtTime = (t) => (t ? `${t.initial / 60000}+${t.increment / 1000}` : '∞');
 
     // Profile picture from Neon Object Storage (the server redirects to a signed link).
