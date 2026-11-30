@@ -3,12 +3,15 @@ import { Chess } from '/vendor/chess.js';
 import { COURSES, MY_COURSE_ID } from '/openings/courses.js';
 import * as reps from '/openings/reps.js';
 import { animateMove, snapshotPieces, continueAnimation } from '/anim.js';
+import { loadEco, openingFor, search, families } from '/openings/eco.js';
 
 const $ = (id) => document.getElementById(id);
 const boardEl = $('board');
 const pieceUrl = (c, t) => window.settings.pieceUrl(c, t);
 const NEW_PER_SESSION = 5;
 const OPPONENT_DELAY = 450; // ms before the opponent's reply, so you can see it
+let eco = null; // the opening library, once loaded
+const LIBRARY = { id: 'eco', name: 'Opening library', noRecord: true };
 
 // ---------- courses (built-in + your own) ----------
 function myCourse() {
@@ -193,6 +196,9 @@ function drawBoard(flash) {
     li.children[1].textContent = hist[i + 1] || '';
     ol.appendChild(li);
   }
+  const op = eco && openingFor(eco, hist);
+  $('opening-name').hidden = !op;
+  if (op) $('opening-name').textContent = `${op.eco} · ${op.name}`;
   ol.parentElement.hidden = !hist.length;
   ol.scrollTop = ol.scrollHeight;
 }
@@ -363,6 +369,10 @@ function finishLine() {
     // Learned: practise it once from memory before the session ends.
     session.queue.push({ course: run.course, line: run.line, mode: 'practice' });
     feedback({ ok: true, text: 'Line learned! You\'ll practise it from memory at the end of this session.' });
+  } else if (run.course.noRecord) {
+    const perfect = run.mistakes === 0 && !run.hinted;
+    session.results.push(perfect);
+    feedback({ ok: perfect, text: (perfect ? 'Perfect! ' : `Done with ${run.mistakes} mistake${run.mistakes === 1 ? '' : 's'}. `) + 'Add it to your repertoire from the library to schedule reviews.' });
   } else {
     const perfect = run.mistakes === 0 && !run.hinted;
     const e = reps.record(key, perfect);
@@ -424,7 +434,7 @@ function queueFor(courses, onlyDue) {
 
 // ---------- building your own line ----------
 let buildColor = 'w';
-function startBuilder() {
+function startBuilder(prefill) {
   show('view-board');
   session = null; run = null;
   $('train-panel').hidden = true;
@@ -432,6 +442,10 @@ function startBuilder() {
   $('build-panel').hidden = false;
   $('build-err').hidden = true;
   chess = new Chess();
+  if (prefill) {
+    for (const san of prefill.sans) chess.move(san);
+    $('build-name').value = prefill.name.slice(0, 60);
+  }
   orientation = buildColor;
   selected = null; lastMove = null; hintMove = null;
   $('board-bottom').textContent = buildColor === 'w' ? 'White (you)' : 'Black (you)';
@@ -444,16 +458,19 @@ function startBuilder() {
   };
   drawBoard();
 }
+function setBuildColor(c) {
+  buildColor = c === 'b' ? 'b' : 'w';
+  $('build-color').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.c === buildColor));
+}
 $('build-color').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  buildColor = b.dataset.c;
-  $('build-color').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+  setBuildColor(b.dataset.c);
   orientation = buildColor;
   $('board-bottom').textContent = buildColor === 'w' ? 'White (you)' : 'Black (you)';
   drawBoard();
 });
 $('build-undo').onclick = () => { chess.undo(); lastMove = null; drawBoard(); };
-$('build-reset').onclick = () => startBuilder();
+$('build-reset').onclick = () => { $('build-name').value = ''; startBuilder(); };
 $('build-save').onclick = () => {
   let moves = chess.history();
   // A line ends on your own move: drop a trailing opponent move.
@@ -469,14 +486,26 @@ $('build-save').onclick = () => {
 
 // ---------- routing ----------
 function show(id) {
-  for (const v of ['view-list', 'view-course', 'view-board']) $(v).hidden = v !== id;
+  for (const v of ['view-list', 'view-course', 'view-library', 'view-board']) $(v).hidden = v !== id;
 }
 function route() {
   const h = location.hash.slice(1);
   const [view, a, b] = h.split('/');
   if (view === 'course') return renderCourse(a);
   if (view === 'review') return startSession(queueFor(allCourses(), true), 'Review');
-  if (view === 'build') return startBuilder();
+  if (view === 'library') return renderLibrary();
+  if (view === 'build') {
+    if (!a) return startBuilder();
+    return withEco((e) => { const l = e.lines[Number(a)]; if (b) setBuildColor(b); startBuilder(l); });
+  }
+  if (view === 'train' && a === 'eco') {
+    return withEco((e) => {
+      const l = e.lines[Number(b)];
+      if (!l) return (location.hash = '#library');
+      const color = location.hash.split('/')[3] === 'b' ? 'b' : 'w';
+      startSession([{ course: LIBRARY, line: { id: String(l.i), name: `${l.eco} ${l.name}`, moves: l.moves, color }, mode: 'learn' }], LIBRARY.name);
+    });
+  }
   if (view === 'train') {
     const course = courseById(a);
     if (!course) return (location.hash = '');
@@ -491,6 +520,80 @@ function route() {
   session = null; run = null;
   renderList();
 }
+// ---------- opening library ----------
+let libColor = 'w';
+function withEco(fn) {
+  if (eco) return fn(eco);
+  show('view-library');
+  $('lib-status').textContent = 'Loading the opening library…';
+  loadEco().then((e) => { eco = e; fn(e); });
+}
+
+function renderLibrary() {
+  show('view-library');
+  withEco((e) => {
+    $('lib-count').textContent = e.lines.length.toLocaleString();
+    const fam = $('lib-families');
+    if (!fam.childElementCount) {
+      for (const [name, n] of families(e).slice(0, 24)) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = name;
+        b.title = `${n} lines`;
+        b.onclick = () => { $('lib-search').value = name; runSearch(); };
+        fam.appendChild(b);
+      }
+    }
+    runSearch();
+  });
+}
+
+function runSearch() {
+  if (!eco) return;
+  const q = $('lib-search').value.trim();
+  const { total, results } = search(eco, q);
+  $('lib-families').hidden = !!q;
+  $('lib-card').hidden = !results.length;
+  $('lib-status').textContent = !q ? 'Pick a family below or type to search.'
+    : !total ? 'No openings match that.'
+    : total > results.length ? `Showing ${results.length} of ${total.toLocaleString()} matches. Type more to narrow it down.`
+    : `${total} match${total === 1 ? '' : 'es'}.`;
+  const ul = $('lib-results');
+  ul.innerHTML = '';
+  for (const l of results) {
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="tag eco-tag"></span><div class="line-info"><strong></strong><span class="muted small line-moves"></span></div>
+      <a class="btn small-btn" data-act="practise">Practise</a>
+      <a class="btn small-btn" data-act="extend" title="Open it in the line builder and add more moves">Extend</a>
+      <button type="button" class="small-btn" data-act="add">Add to repertoire</button>`;
+    li.querySelector('.eco-tag').textContent = l.eco;
+    li.querySelector('strong').textContent = l.name;
+    li.querySelector('.line-moves').textContent = formatMoves(l.sans);
+    li.querySelector('[data-act=practise]').href = `#train/eco/${l.i}/${libColor}`;
+    li.querySelector('[data-act=extend]').href = `#build/${l.i}/${libColor}`;
+    const add = li.querySelector('[data-act=add]');
+    const already = reps.customLines().some((c) => c.moves === l.moves && c.color === libColor);
+    if (already) { add.textContent = 'In repertoire ✓'; add.disabled = true; }
+    add.onclick = () => {
+      reps.addCustomLine({ name: `${l.name} (${l.eco})`.slice(0, 80), color: libColor, moves: l.moves });
+      add.textContent = 'In repertoire ✓';
+      add.disabled = true;
+    };
+    ul.appendChild(li);
+  }
+}
+let searchTimer = null;
+$('lib-search').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 150); });
+$('lib-color').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  libColor = b.dataset.c;
+  $('lib-color').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+  runSearch();
+});
+
+// Load the library in the background so the board can name the opening.
+loadEco().then((e) => { eco = e; if (!$('view-board').hidden) drawBoard(); }).catch(() => {});
+
 window.addEventListener('hashchange', route);
 document.addEventListener('settings-change', () => { if (!$('view-board').hidden) drawBoard(); });
 

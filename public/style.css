@@ -762,3 +762,14 @@ a.btn.disabled { opacity: 0.5; pointer-events: none; }
 @keyframes sq-flash { to { opacity: 0; } }
 .hint-arrow .arrow-shaft { stroke: rgba(230, 160, 40, 0.85); }
 .hint-arrow .arrow-head { fill: rgba(230, 160, 40, 0.85); }
+.lib-controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin: 12px 0 4px; }
+.lib-controls input { flex: 1; min-width: 240px; }
+.lib-families { margin: 8px 0 16px; }
+.lib-families button { font-size: 0.85rem; padding: 4px 10px; }
+#lib-results li { flex-wrap: wrap; }
+#lib-results .line-moves { white-space: normal; }
+#lib-results button:disabled { opacity: 0.6; cursor: default; }
+.tag.eco-tag { background: #3d4f63; font-family: ui-monospace, monospace; min-width: 36px; text-align: center; }
+.opening-name { margin: 0; font-size: 0.85rem; color: var(--muted); }
+.credit { margin-top: 20px; }
+.credit a { color: inherit; }

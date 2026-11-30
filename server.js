@@ -7,6 +7,7 @@ const path = require('path');
 const crypto = require('crypto');
 const http = require('http');
 const express = require('express');
+const compression = require('compression');
 const { Server } = require('socket.io');
 const { Chess } = require('chess.js');
 const db = require('./db');
@@ -30,6 +31,7 @@ const io = new Server(server, {
 });
 
 app.set('trust proxy', 1); // Render sits behind a proxy; needed for secure cookies and req.ip
+app.use(compression()); // gzip pages, scripts and the opening library
 // Small JSON bodies everywhere, except opening-trainer progress (its own limit below).
 const smallJson = express.json({ limit: '10kb' });
 app.use((req, res, next) => (req.path === '/api/reps' ? next() : smallJson(req, res, next)));

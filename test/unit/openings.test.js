@@ -21,3 +21,20 @@ test('opening courses: every line is legal and ends on your move', async () => {
     }
   }
 });
+
+test('opening library (eco.json): every line is legal and named', async () => {
+  const fs = require('fs');
+  const path = require('path');
+  const { Chess } = await import('chess.js');
+  const { lines } = JSON.parse(fs.readFileSync(path.join(__dirname, '../../public/openings/eco.json'), 'utf8'));
+  assert.ok(lines.length > 12000);
+  const seen = new Set();
+  for (const [eco, name, moves] of lines) {
+    assert.match(eco, /^[A-E]\d\d$/);
+    assert.ok(name);
+    assert.ok(!seen.has(moves), 'duplicate ' + moves);
+    seen.add(moves);
+    const c = new Chess();
+    for (const san of moves.split(' ')) c.move(san);
+  }
+});

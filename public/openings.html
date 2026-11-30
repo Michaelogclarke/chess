@@ -19,10 +19,31 @@
         <h1>Opening trainer</h1>
         <p class="muted">Learn opening lines, then practise them from memory. Lines you know come back less often; lines you miss come back tomorrow.</p>
       </div>
-      <a id="review-all" class="btn primary" href="#review">Review all due</a>
+      <div class="btns">
+        <a class="btn" href="#library">Opening library</a>
+        <a id="review-all" class="btn primary" href="#review">Review all due</a>
+      </div>
     </div>
     <p id="sync-note" class="muted small"></p>
     <div id="course-groups"></div>
+  </main>
+
+  <!-- Opening library: every named line from eco.json -->
+  <main id="view-library" class="page reps-page" hidden>
+    <a href="#" class="back-link">← All courses</a>
+    <h1>Opening library</h1>
+    <p class="muted">Search <span id="lib-count">12,000+</span> named openings by name, ECO code or moves. Practise any line, or add it to your repertoire so it comes back for review.</p>
+    <div class="lib-controls">
+      <input id="lib-search" type="search" placeholder="e.g. Caro-Kann Advance, B12, or 1.e4 c6 2.d4" autocomplete="off">
+      <div class="chips" id="lib-color" title="The side you practise">
+        <button type="button" data-c="w" class="on">I play White</button>
+        <button type="button" data-c="b">I play Black</button>
+      </div>
+    </div>
+    <p id="lib-status" class="muted small"></p>
+    <div id="lib-families" class="chips lib-families"></div>
+    <div class="card" id="lib-card" hidden><ul id="lib-results" class="line-list"></ul></div>
+    <p class="muted small credit">Opening names and lines from <a href="https://github.com/hayatbiralem/eco.json" target="_blank" rel="noopener">eco.json</a> (MIT licence).</p>
   </main>
 
   <!-- One course: its lines -->
@@ -90,10 +111,11 @@
           <button type="button" id="build-reset">Start again</button>
           <button type="button" id="build-save" class="primary">Save line</button>
         </div>
+        <p class="muted small">Tip: start from any opening in the <a href="#library">library</a> with "Extend".</p>
         <p id="build-err" class="error small" hidden></p>
       </div>
 
-      <div class="card moves-card"><ol id="moves" class="moves"></ol></div>
+      <div class="card moves-card"><p id="opening-name" class="opening-name" hidden></p><ol id="moves" class="moves"></ol></div>
       <a href="#" class="back-link">← All courses</a>
     </aside>
   </main>
