@@ -12,6 +12,7 @@
 //                  move that passes through it captures it
 //   tower          a neutral watchtower that moves like a bishop, can be
 //                  moved by either player, and reveals kings on its diagonals
+//   deadlock       Deadlock chess: every piece has an ability (see below)
 
 const FILES = 'abcdefgh';
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -70,6 +71,9 @@ class RulesBoard {
     this.played = { w: 0, b: 0 }; // moves made by each side
     this.lastThrow = { w: -1000, b: -1000 };
     this.lastTeleport = { w: 0, b: 0 };
+    // Deadlock: each player's king ('mirage' | 'holiday') and its jump timer.
+    this.kingType = { w: null, b: null };
+    this.lastJump = { w: 0, b: 0 };
   }
 
   // ---------- chess.js-style basics ----------
@@ -92,8 +96,8 @@ class RulesBoard {
     return b;
   }
   toJSON() {
-    const { cfg, cells, _turn, castling, ep, half, full, _history, kingCaptured, tower, played, lastThrow, lastTeleport } = this;
-    return { cfg, cells, _turn, castling, ep, half, full, _history, kingCaptured, tower, played, lastThrow, lastTeleport };
+    const { cfg, cells, _turn, castling, ep, half, full, _history, kingCaptured, tower, played, lastThrow, lastTeleport, kingType, lastJump } = this;
+    return { cfg, cells, _turn, castling, ep, half, full, _history, kingCaptured, tower, played, lastThrow, lastTeleport, kingType, lastJump };
   }
   static fromJSON(d) { const b = new RulesBoard(d.cfg); Object.assign(b, JSON.parse(JSON.stringify(d))); return b; }
 
@@ -201,7 +205,7 @@ class RulesBoard {
           if (this.castling.includes(Q) && this.cells[home] === rook && empty(home + 1) && empty(home + 2) && empty(home + 3)) add(home + 2, { castle: 'Q' });
         }
         // Teleport: any empty square, every 10 moves, not while attacked.
-        if (!noSpecial && this.teleportReady(color) && !this.attacked(i, other(color))) {
+        if (!noSpecial && this.teleportReady(color) && !this.attacked(i, other(color), true)) {
           const near = new Set(out.filter((m) => m.from === sqName(i)).map((m) => m.to));
           for (let t = 0; t < 64; t++) if (t !== i && empty(t) && !near.has(sqName(t))) add(t, { teleport: true });
         }
@@ -213,6 +217,11 @@ class RulesBoard {
         if (!m.captured || m.captured === 'k' || m.ep || m.promotion || m.teleport) continue;
         for (const t of this.throwSquares(m)) out.push({ ...m, throwTo: sqName(t) });
       }
+    }
+    if (this.cfg.deadlock) {
+      // Kings are never captured in Deadlock (a bishop on the king's line can grab it instead).
+      for (let k = out.length - 1; k >= 0; k--) if (out[k].captured === 'k') out.splice(k, 1);
+      if (!noSpecial) this.deadlockMoves(color, out);
     }
     // The watchtower: either player may move it like a bishop (it never captures).
     if (this.tower != null) {
@@ -228,12 +237,111 @@ class RulesBoard {
     // With joined edges a square can be reached both ways round: list it once.
     const seen = new Set();
     return out.filter((m) => {
-      const key = `${m.from}${m.to}${m.throwTo || ''}${m.castle || ''}${m.teleport ? 't' : ''}`;
+      const key = `${m.from}${m.to}${m.throwTo || ''}${m.castle || ''}${m.teleport ? 't' : ''}${m.carry || ''}${m.charge ? 'c' : ''}${m.jump || ''}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     });
   }
+
+  // ---------- Deadlock abilities ----------
+  deadlockMoves(color, out) {
+    const opp = other(color);
+    const empty = (i) => i >= 0 && !this.cells[i] && i !== this.tower;
+    const lastRankPawn = (p, i) => p.type === 'p' && (i < 8 || i >= 56);
+    const base = out.slice();
+    // Dynamo (knight): bring a piece from beside it; it makes the same jump.
+    for (const m of base) {
+      if (m.piece !== 'n') continue;
+      const fi = idx(m.from), ti = idx(m.to);
+      const df = (ti % 8) - (fi % 8), dr = Math.floor(ti / 8) - Math.floor(fi / 8);
+      for (const [ax, ay] of KING) {
+        const F = this.step(fi, ax, ay);
+        const fp = F >= 0 ? pieceOf(this.cells[F]) : null;
+        if (!fp || fp.color !== color) continue;
+        const D = this.step(F, df, dr);
+        if (D < 0 || D === ti || !(D === fi || empty(D)) || lastRankPawn(fp, D)) continue;
+        out.push({ ...m, carry: sqName(F), carryTo: sqName(D) });
+      }
+    }
+    for (let i = 0; i < 64; i++) {
+      const p = pieceOf(this.cells[i]);
+      if (!p || p.color !== color) continue;
+      // Lash (bishop): move onto an enemy piece and throw it on along the same diagonal.
+      if (p.type === 'b') {
+        for (const [df, dr] of RAYS.b) {
+          let t = i;
+          for (;;) {
+            t = this.step(t, df, dr);
+            if (t < 0 || t === this.tower) break;
+            if (!this.cells[t]) continue;
+            const target = pieceOf(this.cells[t]);
+            if (target.color === color) break;
+            for (let s = this.step(t, df, dr); empty(s); s = this.step(s, df, dr)) {
+              if (lastRankPawn(target, s)) continue;
+              out.push({ from: sqName(i), to: sqName(t), piece: 'b', color, captured: target.type === 'k' ? undefined : target.type,
+                throwTo: sqName(s), grabKing: target.type === 'k' || undefined });
+            }
+            break;
+          }
+        }
+      }
+      // Abrams (rook): charge into the first enemy piece on a line and shove it
+      // along until it stands on a square its own side doesn't protect.
+      if (p.type === 'r') {
+        for (const [df, dr] of RAYS.r) {
+          let t = i;
+          do { t = this.step(t, df, dr); } while (t >= 0 && empty(t));
+          if (t < 0 || t === this.tower) continue;
+          const target = pieceOf(this.cells[t]);
+          if (target.color === color || target.type === 'k') continue;
+          for (let s = this.step(t, df, dr); empty(s) && !lastRankPawn(target, s); s = this.step(s, df, dr)) {
+            const rookTo = this.step(s, -df, -dr);
+            const b = this.clone();
+            b.cells[i] = null; b.cells[t] = null; b.cells[s] = this.cells[t]; b.cells[rookTo] = this.cells[i];
+            if (!b.attacked(s, opp)) {
+              out.push({ from: sqName(i), to: sqName(t), piece: 'r', color, charge: true, chargeTo: sqName(s), rookTo: sqName(rookTo) });
+              break;
+            }
+          }
+        }
+      }
+      // Holiday (king): jump over a piece next to it like checkers, taking an enemy.
+      if (p.type === 'k' && this.jumpReady(color)) {
+        for (const [df, dr] of KING) {
+          const a = this.step(i, df, dr);
+          const ap = a >= 0 ? pieceOf(this.cells[a]) : null;
+          if (!ap || (ap.color !== color && ap.type === 'k')) continue;
+          const land = this.step(a, df, dr);
+          if (!empty(land)) continue;
+          out.push({ from: sqName(i), to: sqName(land), piece: 'k', color, jump: sqName(a), captured: ap.color !== color ? ap.type : undefined });
+        }
+      }
+    }
+  }
+
+  // Yamato (queen): only to capture, to attack an enemy piece from where it
+  // lands, or to a square behind your own pawns that another piece protects.
+  yamatoAllows(m) {
+    if (m.captured) return true;
+    const color = m.color;
+    const b = this.clone();
+    b._apply(m);
+    const d = idx(m.to);
+    for (const [df, dr] of RAYS.q) {
+      for (let t = b.step(d, df, dr); t >= 0 && t !== b.tower; t = b.step(t, df, dr)) {
+        const p = pieceOf(b.cells[t]);
+        if (p) { if (p.color !== color) return true; break; }
+      }
+    }
+    const f = d % 8, r = Math.floor(d / 8), P = color === 'w' ? 'P' : 'p';
+    let behind = false;
+    for (let rr = 0; rr < 8; rr++) if (b.cells[rr * 8 + f] === P && (color === 'w' ? rr > r : rr < r)) behind = true;
+    return behind && b.attacked(d, color);
+  }
+
+  jumpReady(color) { return !!this.cfg.deadlock && this.kingType[color] === 'holiday' && this.played[color] - this.lastJump[color] >= 3; }
+  jumpWait(color) { return Math.max(0, 3 - (this.played[color] - this.lastJump[color])); }
 
   // Where the captured piece in move m could be thrown: from its square, with
   // the thrower's own move pattern, to an empty square.
@@ -269,18 +377,22 @@ class RulesBoard {
     const cd = this.cfg.throwCooldown;
     return cd == null ? null : Math.max(0, cd - (this.played[color] - this.lastThrow[color])); // moves until ready
   }
-  teleportReady(color) { return !!this.cfg.teleport && this.played[color] - this.lastTeleport[color] >= TELEPORT_EVERY; }
-  teleportWait(color) { return this.cfg.teleport ? Math.max(0, TELEPORT_EVERY - (this.played[color] - this.lastTeleport[color])) : null; }
+  // Teleport variant: every 10 moves. Deadlock's Mirage king: every 7.
+  teleportEvery(color) { return this.cfg.deadlock ? (this.kingType[color] === 'mirage' ? 7 : null) : this.cfg.teleport ? TELEPORT_EVERY : null; }
+  teleportReady(color) { const n = this.teleportEvery(color); return n != null && this.played[color] - this.lastTeleport[color] >= n; }
+  teleportWait(color) { const n = this.teleportEvery(color); return n == null ? null : Math.max(0, n - (this.played[color] - this.lastTeleport[color])); }
 
   // Is square i attacked by `by` (on the real board)?
-  attacked(i, by) {
+  // forKing: king safety. In Deadlock bishops grab kings instead of checking them.
+  attacked(i, by, forKing = false) {
     const occ = (t) => t === this.tower || !!this.cells[t];
     const is = (t, types) => { const p = pieceOf(this.cells[t]); return p && p.color === by && types.includes(p.type); };
     const d = by === 'w' ? 1 : -1;
     for (const df of [-1, 1]) { const t = this.step(i, df, -d); if (t >= 0 && is(t, 'p')) return true; }
     for (const [df, dr] of KNIGHT) { const t = this.step(i, df, dr); if (t >= 0 && is(t, 'n')) return true; }
     for (const [df, dr] of KING) { const t = this.step(i, df, dr); if (t >= 0 && is(t, 'k')) return true; }
-    for (const [types, dirs] of [['bq', RAYS.b], ['rq', RAYS.r]]) {
+    const diag = forKing && this.cfg.deadlock ? 'q' : 'bq';
+    for (const [types, dirs] of [[diag, RAYS.b], ['rq', RAYS.r]]) {
       for (const [df, dr] of dirs) {
         let t = i;
         for (let k = 1; k < 8; k++) {
@@ -292,7 +404,7 @@ class RulesBoard {
     }
     return false;
   }
-  kingAttacked(color) { return this.kings(color).some((i) => this.attacked(i, other(color))); }
+  kingAttacked(color) { return this.kings(color).some((i) => this.attacked(i, other(color), true)); }
   inCheck() { return !!this.cfg.check && this.kingAttacked(this._turn); }
 
   // Legal moves for `color`, as that player sees the board.
@@ -303,13 +415,14 @@ class RulesBoard {
         if (m.castle) {
           const home = color === 'w' ? 0 : 56;
           const pass = m.castle === 'K' ? [home + 4, home + 5] : [home + 4, home + 3];
-          if (pass.some((s) => this.attacked(s, other(color)))) return false;
+          if (pass.some((s) => this.attacked(s, other(color), true))) return false;
         }
         const b = this.clone();
         b._apply(m);
         return !b.kingAttacked(color);
       });
     }
+    if (this.cfg.deadlock) moves = moves.filter((m) => m.piece !== 'q' || this.yamatoAllows(m));
     return moves;
   }
   pseudoMoves(color) { return this.legal(color); }
@@ -321,9 +434,10 @@ class RulesBoard {
   isDrawByFiftyMoves() { return this.half >= 100; }
 
   // Play a move given as { from, to, promotion, throwTo }.
-  move({ from, to, promotion, throwTo } = {}) {
+  move({ from, to, promotion, throwTo, carry, charge } = {}) {
     const color = this._turn;
-    const m = this.legal(color).find((x) => x.from === from && x.to === to && (x.throwTo || null) === (throwTo || null));
+    const m = this.legal(color).find((x) => x.from === from && x.to === to && (x.throwTo || null) === (throwTo || null)
+      && (x.carry || null) === (carry || null) && !!x.charge === !!charge);
     if (!m) throw new Error('Illegal move');
     const done = this._apply({ ...m, promotion: m.promotion ? (['q', 'r', 'b', 'n'].includes(promotion) ? promotion : 'q') : undefined });
     // Check marks (check variants only).
@@ -354,6 +468,23 @@ class RulesBoard {
       return { ...m, to: sqName(stop), san: 'T' + sqName(stop) };
     }
 
+    // Abrams' charge: the shoved piece slides on, the rook stops behind it.
+    if (m.charge) {
+      const ci = idx(m.chargeTo), ri = idx(m.rookTo);
+      this.cells[ci] = this.cells[ti];
+      this.cells[ti] = null;
+      const rook = this.cells[fi];
+      this.cells[fi] = null;
+      this.cells[ri] = rook;
+      for (const [s, ch] of [[0, 'Q'], [7, 'K'], [56, 'q'], [63, 'k']]) if (fi === s || ci === s) this.castling = this.castling.replace(ch, '');
+      this.ep = null;
+      this.half++;
+      if (color === 'b') this.full++;
+      this.played[color]++;
+      this._turn = opp;
+      return { ...m, to: m.rookTo, san: `R${m.rookTo}»${m.chargeTo}` };
+    }
+
     // Invisible King: a sliding move (or pawn double step) that runs into the
     // hidden king stops there and captures it.
     if (this.cfg.invisible && (RAYS[m.piece] || m.double)) {
@@ -379,15 +510,22 @@ class RulesBoard {
     }
     if (m.promotion && !passThrough) this.cells[ti] = color === 'w' ? m.promotion.toUpperCase() : m.promotion;
     if (thrownPiece) this.cells[idx(m.throwTo)] = thrownPiece;
+    if (m.carry) { this.cells[idx(m.carryTo)] = this.cells[idx(m.carry)]; this.cells[idx(m.carry)] = null; }
+    if (m.jump && captured) this.cells[idx(m.jump)] = null;
 
     let san;
     if (m.castle) san = m.castle === 'K' ? 'O-O' : 'O-O-O';
     else if (m.teleport) san = 'K→' + sqName(ti);
+    else if (m.jump) san = 'K^' + sqName(ti) + (captured ? 'x' + m.jump : '');
     else {
       const letter = m.piece === 'p' ? (captured ? m.from[0] : '') : m.piece.toUpperCase();
       san = letter + (captured ? 'x' : '') + sqName(ti);
       if (m.promotion && !passThrough) san += '=' + m.promotion.toUpperCase();
       if (m.throwTo) san += '>' + m.throwTo;
+      if (m.carry) {
+        const c = pieceOf(this.cells[idx(m.carryTo)]);
+        san += '&' + (c.type === 'p' ? '' : c.type.toUpperCase()) + m.carryTo;
+      }
     }
 
     // Rights, counters, turn.
@@ -401,6 +539,7 @@ class RulesBoard {
     this.played[color]++;
     if (m.throwTo) this.lastThrow[color] = this.played[color];
     if (m.teleport) this.lastTeleport[color] = this.played[color];
+    if (m.jump) this.lastJump[color] = this.played[color];
     this._turn = opp;
     if (captured === 'k' && this.cfg.royalKings) { this.kingCaptured = opp; san += '#'; }
     return { ...m, to: sqName(ti), captured, san, passThrough };

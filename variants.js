@@ -21,6 +21,7 @@ const VARIANTS = {
   grapple: 'Grapple',
   grapple_3: 'Grapple (3-move cooldown)',
   grapple_5: 'Grapple (5-move cooldown)',
+  deadlock: 'Deadlock',
 };
 
 // Variants played on the configurable rules engine (rules.js).
@@ -33,7 +34,11 @@ const RULES = {
   grapple: { check: true, throwCooldown: 0 },
   grapple_3: { check: true, throwCooldown: 3 },
   grapple_5: { check: true, throwCooldown: 5 },
+  deadlock: { deadlock: true, check: true },
 };
+// Variants where players make a choice before the first move.
+const needsSetup = (v) => isHiddenQueen(v) || isHiddenKing(v) || v === 'deadlock';
+const KING_TYPES = { mirage: 'Mirage', holiday: 'Holiday' };
 const isInvisible = (v) => v === 'invisibleking' || v === 'invisibleking_tower';
 
 const FILES = 'abcdefgh';
@@ -583,16 +588,23 @@ function viewFor(game, viewer) {
   let dests = null;
   let drops = null;
   const turn = game.chess.turn();
-  let throws = null;
+  // Moves with a second step (throw where, bring which piece, charge) are
+  // listed in `choices`, keyed "from>to"; `plain` says the simple move exists too.
+  let choices = null;
   if (game.chess instanceof RulesBoard) {
     if (viewer && viewer === turn && game.status === 'playing') {
       dests = {};
-      throws = {};
-      for (const m of game.chess.legal(viewer)) {
+      choices = {};
+      const legal = game.chess.legal(viewer);
+      for (const m of legal) {
         if (!(dests[m.from] ||= []).includes(m.to)) dests[m.from].push(m.to);
-        if (m.throwTo) ((throws[`${m.from}>${m.to}`] ||= { to: [], capture: false }).to.push(m.throwTo));
+        const kind = m.throwTo ? 'throw' : m.carry ? 'carry' : m.charge ? 'charge' : null;
+        if (!kind) continue;
+        const c = (choices[`${m.from}>${m.to}`] ||= { kind, to: [], plain: false });
+        c.to.push(kind === 'throw' ? m.throwTo : kind === 'carry' ? m.carry : m.chargeTo);
+        if (kind === 'carry') (c.lands ||= {})[m.carry] = m.carryTo;
       }
-      for (const m of game.chess.legal(viewer)) if (!m.throwTo && throws[`${m.from}>${m.to}`]) throws[`${m.from}>${m.to}`].capture = true;
+      for (const m of legal) if (!m.throwTo && !m.carry && !m.charge && choices[`${m.from}>${m.to}`]) choices[`${m.from}>${m.to}`].plain = true;
     }
   } else if (game.variant === 'crazyhouse') {
     if (viewer && viewer === turn && game.status === 'playing') ({ moves: dests, drops } = game.chess.dests(viewer));
@@ -642,8 +654,9 @@ function viewFor(game, viewer) {
     fog: live.fog,
     hq,
     hk,
-    throws,
+    choices,
     tower: live.tower,
+    kings: game.variant === 'deadlock' ? { ...game.chess.kingType } : null,
     note: variantNote(game, viewer),
   };
 }
@@ -653,6 +666,13 @@ function variantNote(game, viewer) {
   const b = game.chess;
   if (!(b instanceof RulesBoard) || game.status !== 'playing') return null;
   const v = game.variant;
+  if (v === 'deadlock') {
+    if (!viewer || !b.kingType[viewer]) return null;
+    const k = b.kingType[viewer];
+    const wait = k === 'mirage' ? b.teleportWait(viewer) : b.jumpWait(viewer);
+    const what = k === 'mirage' ? 'teleport to any empty square' : 'jump over a piece next to it (taking an enemy)';
+    return `Your king is ${KING_TYPES[k]}: ` + (wait > 0 ? `${k === 'mirage' ? 'teleport' : 'jump'} ready in ${wait} move${wait === 1 ? '' : 's'}.` : `ready to ${what}.`);
+  }
   if (v === 'doorman') return 'The a- and h-files are joined: pieces can leave one side and come back on the other (not top or bottom).';
   if (!viewer) return null;
   if (v === 'teleport') {
@@ -722,5 +742,5 @@ function restoreBoard(variant, data) {
 
 module.exports = {
   serializeBoard, restoreBoard,
-  VARIANTS, NO_CHECK, RulesBoard, isHiddenQueen, isHiddenKing, freshHiddenKing, hiddenKingAfterMove, hiddenKingCanSwap, newBoard, ready, freshHiddenQueen, applyHiddenQueens, hiddenQueenAfterMove, hiddenQueenCheckMove, snapshot, viewFor,
+  VARIANTS, NO_CHECK, RulesBoard, needsSetup, KING_TYPES, isHiddenQueen, isHiddenKing, freshHiddenKing, hiddenKingAfterMove, hiddenKingCanSwap, newBoard, ready, freshHiddenQueen, applyHiddenQueens, hiddenQueenAfterMove, hiddenQueenCheckMove, snapshot, viewFor,
 };

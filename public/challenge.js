@@ -102,6 +102,7 @@
             <button type="button" data-v="grapple">Grapple</button>
             <button type="button" data-v="grapple_3">Grapple (3-move cooldown)</button>
             <button type="button" data-v="grapple_5">Grapple (5-move cooldown)</button>
+            <button type="button" data-v="deadlock">Deadlock</button>
         </div>
         <h3>You play</h3>
         <div class="chips" data-group="color">

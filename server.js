@@ -942,7 +942,7 @@ io.on('connection', (socket) => {
       if (!seat.userId && name) seat.name = cleanName(name); // guests can change nickname
     }
     if (game.status === 'waiting' && game.seats.w && game.seats.b) {
-      game.status = variants.isHiddenQueen(game.variant) || variants.isHiddenKing(game.variant) ? 'setup' : 'playing';
+      game.status = variants.needsSetup(game.variant) ? 'setup' : 'playing';
     }
 
     socket.emit('joined', { color, token: newToken || (color && game.seats[color].token), notice });
@@ -950,7 +950,7 @@ io.on('connection', (socket) => {
     broadcast(game);
   });
 
-  socket.on('move', ({ from, to, promotion, drop, swap, throwTo } = {}) => {
+  socket.on('move', ({ from, to, promotion, drop, swap, throwTo, carry, charge } = {}) => {
     if (!isPlayer() || game.status !== 'playing') return;
     if (game.chess.turn() !== color) return socket.emit('state', stateFor(game, socket.id));
     if (game.variant === 'hiddenqueen' && game.status === 'playing') {
@@ -975,7 +975,8 @@ io.on('connection', (socket) => {
         move = game.variant === 'crazyhouse'
           ? game.chess.move({ from, to, promotion, drop: typeof drop === 'string' ? drop : undefined })
           : game.chess instanceof variants.RulesBoard
-            ? game.chess.move({ from, to, promotion: promotion || 'q', throwTo: typeof throwTo === 'string' ? throwTo : undefined })
+            ? game.chess.move({ from, to, promotion: promotion || 'q', throwTo: typeof throwTo === 'string' ? throwTo : undefined,
+              carry: typeof carry === 'string' ? carry : undefined, charge: charge === true })
             : game.chess.move({ from, to, promotion: promotion || 'q' });
       }
     } catch {
@@ -1016,6 +1017,18 @@ io.on('connection', (socket) => {
     if (game.variant === 'hologram' && p.type === 'k') return; // the visible king is the decoy
     game.hk[color].square = square;
     if (game.hk.w.square && game.hk.b.square) {
+      game.snaps = [variants.snapshot(game)];
+      game.status = 'playing';
+    }
+    broadcast(game);
+  });
+
+  // Deadlock: each player picks their king (Mirage or Holiday) before the game.
+  socket.on('dl:king', (type) => {
+    if (!isPlayer() || game.variant !== 'deadlock' || game.status !== 'setup') return;
+    if (!variants.KING_TYPES[type] || game.chess.kingType[color]) return;
+    game.chess.kingType[color] = type;
+    if (game.chess.kingType.w && game.chess.kingType.b) {
       game.snaps = [variants.snapshot(game)];
       game.status = 'playing';
     }
@@ -1143,7 +1156,7 @@ io.on('connection', (socket) => {
       game.chess = variants.newBoard(game.variant);
       game.clocks = game.time ? { w: game.time.initial, b: game.time.initial } : null;
       game.turnStartedAt = null;
-      game.status = variants.isHiddenQueen(game.variant) || variants.isHiddenKing(game.variant) ? 'setup' : 'playing';
+      game.status = variants.needsSetup(game.variant) ? 'setup' : 'playing';
       if (variants.isHiddenQueen(game.variant)) game.hq = variants.freshHiddenQueen();
       if (variants.isHiddenKing(game.variant)) game.hk = variants.freshHiddenKing();
       if (game.snaps) game.snaps = [variants.snapshot(game)];

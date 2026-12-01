@@ -65,7 +65,14 @@ class BoardView {
 const isVariant = () => !!state && !!state.variant && state.variant !== 'standard';
 // Variants with a secret king pick (Hologram's visible king is a decoy).
 const hkVariant = () => !!state?.variant && (state.variant.startsWith('hiddenking') || state.variant === 'hologram');
-let throwPick = null; // Grapple: { from, at, options: [squares], capture: bool } while choosing where to throw
+// A move with a second step: Grapple/Lash throws, Dynamo carries, Abrams charges.
+// { from, at, kind, options: [squares], plain: bool, lands } while choosing.
+let throwPick = null;
+const CHOICE_TEXT = {
+  throw: (c) => `Throw: click a highlighted square to throw the piece there${c.plain ? `, or click ${c.at} again for a normal move` : ''}.`,
+  carry: (c) => `Dynamo: click one of your highlighted pieces to bring it along (it makes the same jump)${c.plain ? `, or click ${c.at} again to jump alone` : ''}.`,
+  charge: (c) => `Abrams charge: click the highlighted square to shove the piece there (nothing is captured)${c.plain ? `, or click ${c.at} again to capture it` : ''}.`,
+};
 const makeBoard = (fen, check) => (isVariant() ? new BoardView(fen, check) : new Chess(fen));
 // Legal destination squares for a piece on the live board.
 const legalTargets = (sq) => (state?.dests ? state.dests[sq] || [] : chess.moves({ square: sq, verbose: true }).map((m) => m.to));
@@ -285,6 +292,7 @@ function render() {
       el.appendChild(t);
     }
     if (live && throwPick && sq === throwPick.at) el.classList.add('throw-at');
+    if (live && throwPick?.kind === 'carry' && Object.values(throwPick.lands || {}).includes(sq)) el.classList.add('carry-land');
     if (targets.has(sq)) el.classList.add(piece ? 'capture' : 'target');
     if (hqPick && piece?.color === myColor && (isHK ? !(state.variant === 'hologram' && piece.type === 'k') : piece.type === 'p')) el.classList.add('hq-pick');
     if (swapPick && piece?.color === myColor && sq !== state.hk.mine) el.classList.add('hq-pick');
@@ -349,6 +357,11 @@ function renderPanel() {
     text = !myColor ? 'Waiting for players…'
       : state.isPublic ? 'Waiting for an opponent. Your game is listed in the lobby.'
       : 'Waiting for your opponent to join…';
+  } else if (state.status === 'setup' && state.variant === 'deadlock') {
+    const KN = { mirage: 'Mirage', holiday: 'Holiday' };
+    text = !myColor ? 'Players are choosing their kings…'
+      : state.kings?.[myColor] ? `Your king is ${KN[state.kings[myColor]]}. Waiting for your opponent to choose…`
+      : 'Choose your king below: Mirage or Holiday.';
   } else if (state.status === 'setup' && state.variant === 'hologram') {
     text = !myColor ? 'Players are choosing their real kings…'
       : state.hk?.mine ? `Your real king is the piece on ${state.hk.mine}. Waiting for your opponent to choose…`
@@ -399,12 +412,18 @@ function renderPanel() {
         + (state.hk.swapped?.[myColor] ? ' (You have used your swap.)' : '');
     $('status').append(hint);
   }
+  $('dl-pick').hidden = !(state.variant === 'deadlock' && state.status === 'setup' && myColor && !state.kings?.[myColor]);
+  if (state.kings?.w && state.kings?.b && state.status !== 'setup') {
+    const KN = { mirage: 'Mirage', holiday: 'Holiday' };
+    const k = document.createElement('span');
+    k.className = 'status-sub';
+    k.textContent = `Kings: White ${KN[state.kings.w]} · Black ${KN[state.kings.b]}`;
+    $('status').append(k);
+  }
   if (state.status === 'playing' && (state.note || throwPick)) {
     const hint = document.createElement('span');
     hint.className = 'status-sub';
-    hint.textContent = throwPick
-      ? `Throw: click a highlighted square to throw the piece there${throwPick.capture ? `, or click ${throwPick.at} again to just capture it` : ''}. Click anywhere else to cancel.`
-      : state.note;
+    hint.textContent = throwPick ? CHOICE_TEXT[throwPick.kind](throwPick) + ' Click anywhere else to cancel.' : state.note;
     $('status').append(hint);
   }
   if (state.variant?.startsWith('hiddenqueen') && state.status === 'playing' && state.hq?.mine && !state.hq.revealed?.[myColor]) {
@@ -709,8 +728,10 @@ boardEl.addEventListener('pointerdown', (e) => {
     const sq = squareAt(e.clientX, e.clientY);
     const t = throwPick;
     throwPick = null;
-    if (sq && t.options.includes(sq)) socket.emit('move', { from: t.from, to: t.at, throwTo: sq });
-    else if (sq === t.at && t.capture) socket.emit('move', { from: t.from, to: t.at });
+    if (sq && t.options.includes(sq)) {
+      const extra = t.kind === 'throw' ? { throwTo: sq } : t.kind === 'carry' ? { carry: sq } : { charge: true };
+      socket.emit('move', { from: t.from, to: t.at, ...extra });
+    } else if (sq === t.at && t.plain) socket.emit('move', { from: t.from, to: t.at });
     selected = null;
     render();
     return;
@@ -790,8 +811,8 @@ boardEl.addEventListener('pointercancel', () => endDrag(null));
 function tryMove(from, to) {
   if (isVariant()) {
     if (!legalTargets(from).includes(to)) { selected = ownPiece(to) ? to : null; return render(); }
-    const th = state.throws?.[`${from}>${to}`];
-    if (th) { throwPick = { from, at: to, options: th.to, capture: th.capture }; selected = null; return render(); }
+    const ch = state.choices?.[`${from}>${to}`];
+    if (ch) { throwPick = { from, at: to, kind: ch.kind, options: ch.to, plain: ch.plain, lands: ch.lands }; selected = null; return render(); }
     const p = chess.get(from);
     const isHiddenQueen = from === state.hq?.mine; // already a queen: no promotion
     if (!isHiddenQueen && p?.type === 'p' && to[1] === (p.color === 'w' ? '8' : '1')) return askPromotion(from, to);
@@ -841,6 +862,10 @@ function askPromotion(from, to) {
 $('flip').onclick = () => { flipped = !flipped; render(); };
 $('resign').onclick = () => { if (confirm('Resign this game?')) socket.emit('resign'); };
 $('draw').onclick = () => socket.emit('draw', state.drawOffer === myColor ? 'cancel' : 'offer');
+$('dl-pick').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-k]');
+  if (b) socket.emit('dl:king', b.dataset.k);
+});
 $('undo').onclick = () => socket.emit('undo', state.undo?.offer === myColor ? 'cancel' : 'request');
 socket.on('undo-result', ({ by, accepted, plies }) => {
   if (accepted) {

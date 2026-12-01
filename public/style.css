@@ -784,3 +784,6 @@ a.btn.disabled { opacity: 0.5; pointer-events: none; }
 /* New variants */
 .pc.tower { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.4)); }
 .sq.throw-at { box-shadow: inset 0 0 0 4px #e6a028; }
+.dl-pick .btns { display: flex; gap: 8px; margin: 8px 0; }
+.dl-pick p { margin: 0; }
+.sq.carry-land { box-shadow: inset 0 0 0 3px rgba(74, 139, 194, 0.85); }
