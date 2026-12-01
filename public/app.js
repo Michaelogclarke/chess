@@ -408,7 +408,12 @@ function renderPanel() {
   // Draw / rematch offer from the opponent.
   const opp = myColor === 'w' ? 'b' : 'w';
   const offerEl = $('offer');
-  if (myColor && state.status === 'playing' && state.drawOffer === opp) {
+  if (myColor && state.status === 'playing' && state.undo?.offer === opp) {
+    offerEl.hidden = false; offerEl.dataset.kind = 'undo';
+    $('offer-text').textContent = state.undo.plies === 2
+      ? 'Your opponent asks to undo. Their last move and yours will be taken back.'
+      : 'Your opponent asks to take back their last move.';
+  } else if (myColor && state.status === 'playing' && state.drawOffer === opp) {
     offerEl.hidden = false; offerEl.dataset.kind = 'draw';
     $('offer-text').textContent = 'Your opponent offers a draw.';
   } else if (myColor && state.status === 'over' && state.rematchOffer === opp && !rematchDismissed) {
@@ -420,7 +425,14 @@ function renderPanel() {
 
   // Buttons.
   const playing = state.status === 'playing' && !!myColor;
-  $('draw').hidden = $('resign').hidden = !playing;
+  $('draw').hidden = $('resign').hidden = $('undo').hidden = !playing;
+  if (state.undo?.offer === myColor) {
+    $('undo').textContent = 'Cancel undo request';
+    $('undo').disabled = false;
+  } else {
+    $('undo').textContent = 'Undo';
+    $('undo').disabled = !state.undo?.can?.[myColor];
+  }
   const dl = myColor && state.drawLimits?.[myColor];
   if (state.drawOffer === myColor) {
     $('draw').textContent = 'Cancel draw offer';
@@ -786,11 +798,26 @@ function askPromotion(from, to) {
 $('flip').onclick = () => { flipped = !flipped; render(); };
 $('resign').onclick = () => { if (confirm('Resign this game?')) socket.emit('resign'); };
 $('draw').onclick = () => socket.emit('draw', state.drawOffer === myColor ? 'cancel' : 'offer');
+$('undo').onclick = () => socket.emit('undo', state.undo?.offer === myColor ? 'cancel' : 'request');
+socket.on('undo-result', ({ by, accepted, plies }) => {
+  if (accepted) {
+    premove = null; selected = null; dropPiece = null;
+    window.showToast?.(plies === 2 ? 'The last two moves were taken back.' : 'The last move was taken back.', 3000);
+  } else if (by === myColor) {
+    window.showToast?.('Your opponent declined the undo.', 3000);
+  }
+  if (accepted || by === myColor) window.playSound('notify');
+});
 $('rematch').onclick = () => socket.emit('rematch');
-$('offer-yes').onclick = () =>
-  $('offer').dataset.kind === 'draw' ? socket.emit('draw', 'accept') : socket.emit('rematch');
+$('offer-yes').onclick = () => {
+  const kind = $('offer').dataset.kind;
+  if (kind === 'undo') socket.emit('undo', 'accept');
+  else if (kind === 'draw') socket.emit('draw', 'accept');
+  else socket.emit('rematch');
+};
 $('offer-no').onclick = () => {
-  if ($('offer').dataset.kind === 'draw') socket.emit('draw', 'decline');
+  if ($('offer').dataset.kind === 'undo') socket.emit('undo', 'decline');
+  else if ($('offer').dataset.kind === 'draw') socket.emit('draw', 'decline');
   else { rematchDismissed = true; render(); }
 };
 $('copy').onclick = async () => {

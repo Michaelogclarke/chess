@@ -94,6 +94,7 @@ function newGame({ color, minutes, increment, isPublic, name, user, rated, varia
     drawOffer: null, // color that offered
     ...freshDrawLimits(),
     rematchOffer: null, // color that offered
+    ...freshUndo(),
     touchedAt: Date.now(),
   };
   const creatorColor = color === 'w' || color === 'b' ? color : Math.random() < 0.5 ? 'w' : 'b';
@@ -122,6 +123,50 @@ function declineDraw(game) {
   if (!c) return;
   game.drawBlockedUntil[c] = game.chess.history().length + DRAW_COOLDOWN_PLIES;
   game.drawOffer = null;
+}
+
+// ---------- undo (takebacks) ----------
+// Before every move the whole position is saved. A player can ask to undo:
+// if they just moved, their move is taken back; if the opponent has replied
+// since, both moves are, so it's their turn again. The opponent must accept.
+// After a decline, that player can't ask again until another move is played.
+const UNDO_KEEP = 20; // positions kept (enough to undo several times in a row)
+function freshUndo() {
+  return { undoStack: [], undoOffer: null, undoDeclinedAt: { w: -1, b: -1 } };
+}
+function checkpoint(game) {
+  return JSON.parse(JSON.stringify({
+    board: variants.serializeBoard(game), hq: game.hq, hk: game.hk, lastMove: game.lastMove,
+    snaps: game.snaps ? game.snaps.length : null,
+  }));
+}
+// How many half-moves an undo asked for by `c` would take back (0 = can't).
+function undoPlies(game, c) {
+  const n = game.chess.turn() === c ? 2 : 1;
+  return (game.undoStack?.length || 0) >= n ? n : 0;
+}
+function canAskUndo(game, c) {
+  return game.status === 'playing' && !game.undoOffer && undoPlies(game, c) > 0
+    && game.undoDeclinedAt?.[c] !== game.chess.history().length;
+}
+function applyUndo(game, n) {
+  const cp = game.undoStack.splice(-n)[0];
+  const clocks = currentClocks(game); // time already used is not given back
+  const revealed = game.hq && { w: game.hq.w.revealed, b: game.hq.b.revealed };
+  game.chess = variants.restoreBoard(game.variant, cp.board);
+  game.hq = cp.hq;
+  game.hk = cp.hk;
+  game.lastMove = cp.lastMove;
+  if (game.snaps && cp.snaps) game.snaps.length = cp.snaps;
+  if (revealed && game.hq) {
+    // A hidden queen that has been seen stays revealed.
+    for (const c of ['w', 'b']) if (revealed[c]) game.hq[c].revealed = true;
+    game.snaps.at(-1).hq = JSON.parse(JSON.stringify(game.hq));
+  }
+  if (clocks) { game.clocks = clocks; game.turnStartedAt = Date.now(); }
+  game.drawOffer = null;
+  game.undoOffer = null;
+  scheduleFlag(game);
 }
 
 // GIFs are shown to other players, so only accept direct image links from
@@ -214,6 +259,11 @@ function publicState(game) {
     drawOffer: game.drawOffer,
     drawLimits: game.drawOffersMade ? { w: drawStatus(game, 'w'), b: drawStatus(game, 'b') } : null,
     rematchOffer: game.rematchOffer,
+    undo: {
+      offer: game.undoOffer, // color asking
+      plies: game.undoOffer ? undoPlies(game, game.undoOffer) : 0,
+      can: { w: canAskUndo(game, 'w'), b: canAskUndo(game, 'b') },
+    },
   };
 }
 
@@ -251,7 +301,8 @@ function serializeGame(game) {
     time: game.time, clocks: currentClocks(game), clockWasRunning: !!clockRunning(game),
     status: game.status, result: game.result, reason: game.reason, lastMove: game.lastMove,
     drawOffer: game.drawOffer, drawOffersMade: game.drawOffersMade, drawBlockedUntil: game.drawBlockedUntil,
-    rematchOffer: game.rematchOffer, savedId: game.savedId, hq: game.hq, hk: game.hk, snaps: game.snaps || null,
+    rematchOffer: game.rematchOffer, undoStack: (game.undoStack || []).slice(-UNDO_KEEP), undoOffer: game.undoOffer,
+    undoDeclinedAt: game.undoDeclinedAt, savedId: game.savedId, hq: game.hq, hk: game.hk, snaps: game.snaps || null,
     chat: game.chat || [],
     seats: { w: seat(game.seats.w), b: seat(game.seats.b) },
     board: variants.serializeBoard(game),
@@ -411,6 +462,7 @@ function endGame(game, result, reason) {
   game.status = 'over';
   game.result = result;
   game.reason = reason;
+  game.undoOffer = null;
   game.drawOffer = null;
   persistGame(game);
 }
@@ -912,6 +964,7 @@ io.on('connection', (socket) => {
         return broadcast(game);
       }
     }
+    const before = checkpoint(game);
     let move;
     try {
       if (swap !== undefined) {
@@ -926,6 +979,8 @@ io.on('connection', (socket) => {
     } catch {
       return socket.emit('state', stateFor(game, socket.id)); // illegal: resync the client
     }
+    game.undoStack = [...(game.undoStack || []), before].slice(-UNDO_KEEP);
+    game.undoOffer = null; // moving answers any undo request with "no"
     if (variants.isHiddenKing(game.variant)) {
       variants.hiddenKingAfterMove(game, move);
       game.snaps.push(variants.snapshot(game, move));
@@ -1053,6 +1108,28 @@ io.on('connection', (socket) => {
     broadcast(game);
   });
 
+  socket.on('undo', (action) => {
+    if (!isPlayer() || game.status !== 'playing') return;
+    const opp = other(color);
+    if (action === 'request') {
+      if (!canAskUndo(game, color)) return;
+      game.undoOffer = color;
+    } else if (action === 'accept' && game.undoOffer === opp) {
+      const n = undoPlies(game, opp);
+      if (n) {
+        applyUndo(game, n);
+        io.to(game.id).emit('undo-result', { by: opp, accepted: true, plies: n });
+      }
+    } else if (action === 'decline' && game.undoOffer === opp) {
+      game.undoOffer = null;
+      game.undoDeclinedAt = { ...game.undoDeclinedAt, [opp]: game.chess.history().length };
+      io.to(game.id).emit('undo-result', { by: opp, accepted: false });
+    } else if (action === 'cancel' && game.undoOffer === color) {
+      game.undoOffer = null;
+    } else return;
+    broadcast(game);
+  });
+
   socket.on('rematch', () => {
     if (!isPlayer() || game.status !== 'over') return;
     if (!game.rematchOffer) {
@@ -1069,6 +1146,7 @@ io.on('connection', (socket) => {
       if (game.snaps) game.snaps = [variants.snapshot(game)];
       game.round++;
       game.result = game.reason = game.lastMove = game.drawOffer = game.rematchOffer = null;
+      Object.assign(game, freshUndo());
       game.ratingDiff = game.notRated = game.savedId = null;
       Object.assign(game, freshDrawLimits());
       // Tell every socket its new colour.

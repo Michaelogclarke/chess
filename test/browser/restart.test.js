@@ -23,6 +23,12 @@ test('a game in progress survives a restart, clocks and all', { skip: !DB && 'se
     assert.match(await b.textContent('#moves'), /exd5/);
     await h.move(b, 'd8', 'd5');
     await h.waitMoves(a, 4);
+    // Undo still works after a restart (the saved positions came back too).
+    await b.waitForFunction(() => !document.getElementById('undo').disabled);
+    await b.click('#undo');
+    await a.waitForSelector('#offer:not([hidden])');
+    await a.click('#offer-yes');
+    await a.waitForFunction(() => document.querySelectorAll('#moves .mv').length === 3);
   } finally {
     await browser.close();
     await server.stop();
