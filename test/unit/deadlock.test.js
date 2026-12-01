@@ -7,19 +7,19 @@ const DL = { deadlock: true, check: true };
 const board = (fen, kings = { w: 'mirage', b: 'mirage' }) => { const b = new RulesBoard(DL, fen); b.kingType = { ...kings }; return b; };
 const plain = (b, from) => b.legal().filter((m) => m.from === from && !m.throwTo && !m.carry && !m.charge).map((m) => m.to).sort();
 
-test('Yamato (queen): only captures, or protected squares behind your own pawns', () => {
-  // Nothing to capture, and the squares behind the pawns (d1, e1) are taken: no queen moves.
-  assert.deepEqual(plain(board('4k3/8/8/8/8/8/3PP3/3QK3 w - - 0 1'), 'd1'), []);
+test('Yamato (queen): captures, or flies to any safe square behind her own pawns', () => {
+  // Pawn on a6: she can go to any square under it on the a-file that isn't attacked, from anywhere.
+  assert.deepEqual(plain(board('4k3/8/P7/8/8/8/8/3QK3 w - - 0 1'), 'd1'), ['a1', 'a2', 'a3', 'a4', 'a5']);
+  // A rook on h4 attacks a4, so that square is out.
+  assert.deepEqual(plain(board('4k3/8/P7/8/7r/8/8/3QK3 w - - 0 1'), 'd1'), ['a1', 'a2', 'a3', 'a5']);
+  // Captures along her normal lines are always allowed; quiet moves elsewhere are not.
   const c = board('4k3/8/8/8/r7/8/3PP3/3QK3 w - - 0 1');
-  const moves = plain(c, 'd1');
-  assert.ok(moves.includes('a4'), 'a capture is always allowed');
-  assert.ok(!moves.includes('b3'), 'merely attacking the rook from b3 is not enough');
-  // Behind a pawn and protected: queen on d1, pawn on e3, e2 protected by the king.
-  assert.ok(plain(board('4k3/8/8/8/8/4P3/8/3QK3 w - - 0 1'), 'd1').includes('e2'));
-  // From the opening: after 1.e4 a6 the queen may only go to e2 (behind the e-pawn, protected).
+  assert.ok(plain(c, 'd1').includes('a4'));
+  assert.ok(!plain(c, 'd1').includes('b3'));
+  // After 1.e4 a6: behind the e4 pawn, e2 and e3.
   const o = new RulesBoard(DL); o.kingType = { w: 'mirage', b: 'mirage' };
   o.move({ from: 'e2', to: 'e4' }); o.move({ from: 'a7', to: 'a6' });
-  assert.deepEqual(plain(o, 'd1'), ['e2']);
+  assert.deepEqual(plain(o, 'd1'), ['e2', 'e3']);
 });
 
 test('Dynamo (knight): brings a piece from beside it on the same jump', () => {
@@ -74,6 +74,17 @@ test('Mirage king: moves normally any time; only moves beyond a king step are te
   b.move({ from: 'e2', to: 'a5' });
   assert.equal(b.history().at(-1), 'K→a5');
   assert.equal(b.teleportWait('w'), 7);
+});
+
+test('Mirage king: a teleport can take an undefended piece, not a defended one', () => {
+  const b = board('4k3/8/8/3n4/8/8/8/4K3 w - - 0 1');
+  b.played.w = 7;
+  b.move({ from: 'e1', to: 'd5' });
+  assert.equal(b.get('d5').type, 'k');
+  assert.equal(b.history().at(-1), 'K→xd5');
+  const c = board('4k3/8/4p3/3n4/8/8/8/4K3 w - - 0 1');
+  c.played.w = 7;
+  assert.equal(c.legal().some((m) => m.teleport && m.to === 'd5'), false, 'the e6 pawn defends d5');
 });
 
 test('Abrams (rook): a protected piece is pushed to an unprotected square instead of captured', () => {

@@ -790,3 +790,4 @@ a.btn.disabled { opacity: 0.5; pointer-events: none; }
 /* Teleport-only squares: a hollow diamond instead of a dot. */
 .sq.target.teleport::after { background: transparent; border: 2px solid rgba(74, 139, 194, 0.85); border-radius: 2px; transform: rotate(45deg) scale(0.8); }
 .sq.grabbed { box-shadow: inset 0 0 0 4px #c0392b; }
+.sq.capture.teleport::after { border-color: rgba(74, 139, 194, 0.9); border-radius: 4px; transform: rotate(45deg) scale(0.75); }

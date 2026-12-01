@@ -207,7 +207,12 @@ class RulesBoard {
         // Teleport: any empty square, every 10 moves, not while attacked.
         if (!noSpecial && this.teleportReady(color) && !this.attacked(i, other(color), true)) {
           const near = new Set(out.filter((m) => m.from === sqName(i)).map((m) => m.to));
-          for (let t = 0; t < 64; t++) if (t !== i && empty(t) && !near.has(sqName(t))) add(t, { teleport: true });
+          for (let t = 0; t < 64; t++) {
+            if (t === i || near.has(sqName(t))) continue;
+            // Deadlock's Mirage may also teleport onto an undefended enemy piece (not the king) and take it.
+            const takeable = this.cfg.deadlock && enemy(t) && piece(t).type !== 'k' && !this.attacked(t, other(color));
+            if (empty(t) || takeable) add(t, { teleport: true });
+          }
         }
       }
     }
@@ -221,7 +226,7 @@ class RulesBoard {
     if (this.cfg.deadlock) {
       // Kings are never captured in Deadlock.
       for (let k = out.length - 1; k >= 0; k--) if (out[k].captured === 'k') out.splice(k, 1);
-      if (!noSpecial) this.deadlockMoves(color, out);
+      if (!noSpecial) { this.deadlockMoves(color, out); this.yamatoFlights(color, out); }
     }
     // The watchtower: either player may move it like a bishop (it never captures).
     if (this.tower != null) {
@@ -325,18 +330,28 @@ class RulesBoard {
     }
   }
 
-  // Yamato (queen): only to capture, or to a square behind your own pawns
-  // that another of your pieces protects.
+  // Yamato (queen): besides capturing, she can fly to any empty square behind
+  // one of your own pawns (same file, nearer your side) that isn't attacked.
+  behindOwnPawn(d, color) {
+    const f = d % 8, r = Math.floor(d / 8), P = color === 'w' ? 'P' : 'p';
+    for (let rr = 0; rr < 8; rr++) if (this.cells[rr * 8 + f] === P && (color === 'w' ? rr > r : rr < r)) return true;
+    return false;
+  }
   yamatoAllows(m) {
     if (m.captured) return true;
-    const color = m.color;
     const b = this.clone();
     b._apply(m);
     const d = idx(m.to);
-    const f = d % 8, r = Math.floor(d / 8), P = color === 'w' ? 'P' : 'p';
-    let behind = false;
-    for (let rr = 0; rr < 8; rr++) if (b.cells[rr * 8 + f] === P && (color === 'w' ? rr > r : rr < r)) behind = true;
-    return behind && b.attacked(d, color);
+    return b.behindOwnPawn(d, m.color) && !b.attacked(d, other(m.color));
+  }
+  yamatoFlights(color, out) {
+    for (let i = 0; i < 64; i++) {
+      if (this.cells[i] !== (color === 'w' ? 'Q' : 'q')) continue;
+      for (let d = 0; d < 64; d++) {
+        if (d === i || this.cells[d] || d === this.tower || !this.behindOwnPawn(d, color)) continue;
+        out.push({ from: sqName(i), to: sqName(d), piece: 'q', color });
+      }
+    }
   }
 
   jumpReady(color) { return !!this.cfg.deadlock && this.kingType[color] === 'holiday' && this.played[color] - this.lastJump[color] >= 3; }
@@ -520,7 +535,7 @@ class RulesBoard {
 
     let san;
     if (m.castle) san = m.castle === 'K' ? 'O-O' : 'O-O-O';
-    else if (m.teleport) san = 'K→' + sqName(ti);
+    else if (m.teleport) san = 'K→' + (captured ? 'x' : '') + sqName(ti);
     else if (m.jump) san = 'K^' + sqName(ti) + (captured ? 'x' + m.jump : '');
     else {
       const letter = m.piece === 'p' ? (captured ? m.from[0] : '') : m.piece.toUpperCase();
