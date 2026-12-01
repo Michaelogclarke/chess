@@ -76,21 +76,19 @@ test('Mirage king: moves normally any time; only moves beyond a king step are te
   assert.equal(b.teleportWait('w'), 7);
 });
 
-test('Abrams (rook): charges and shoves a piece until it is unprotected, capturing nothing', () => {
-  // Black knight on a5 is protected by the b6 pawn; shoved to a6 it is still protected? b7... use a clear case.
+test('Abrams (rook): a protected piece is pushed to an unprotected square instead of captured', () => {
+  const at = (b) => b.legal().filter((m) => m.from === 'a1' && m.to === 'a5').map((m) => (m.charge ? `push ${m.chargeTo} rook ${m.rookTo}` : 'capture'));
+  // a5 is protected by the b6 pawn; a6 isn't, so the knight is pushed there and nothing is captured.
   const b = board('4k3/8/1p6/n7/8/8/8/R3K3 w - - 0 1');
-  const charge = b.legal().find((m) => m.from === 'a1' && m.charge);
-  // a5 is protected by b6; pushed to a6 nothing protects it (pawns protect diagonally forward: b6 protects a5/c5).
-  assert.equal(charge.to, 'a5');
-  assert.equal(charge.chargeTo, 'a6');
-  assert.equal(charge.rookTo, 'a5');
+  assert.deepEqual(at(b), ['push a6 rook a5']);
   b.move({ from: 'a1', to: 'a5', charge: true });
   assert.equal(b.get('a6').type, 'n');
   assert.equal(b.get('a5').type, 'r');
   assert.equal(b.history().at(-1), 'Ra5»a6');
-  // Normal captures still work.
-  const c = board('4k3/8/8/n7/8/8/8/R3K3 w - - 0 1');
-  assert.ok(plain(c, 'a1').includes('a5'));
+  // Not protected: a normal capture.
+  assert.deepEqual(at(board('4k3/8/8/n7/8/8/8/R3K3 w - - 0 1')), ['capture']);
+  // Protected, and every square it could be pushed to is protected too: a normal capture.
+  assert.deepEqual(at(board('r3k3/1p6/1p6/n7/8/8/8/R3K3 w - - 0 1')), ['capture']);
 });
 
 test('Mirage king: teleport every 7 moves, never while in check', () => {

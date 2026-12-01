@@ -825,6 +825,12 @@ function tryMove(from, to) {
   if (isVariant()) {
     if (!legalTargets(from).includes(to)) { selected = ownPiece(to) ? to : null; return render(); }
     const ch = state.choices?.[`${from}>${to}`];
+    // Abrams: a push with no alternative happens straight away.
+    if (ch && ch.kind === 'charge' && !ch.plain && ch.to.length === 1) {
+      socket.emit('move', { from, to, charge: true });
+      selected = null;
+      return render();
+    }
     if (ch) { throwPick = { from, at: to, kind: ch.kind, options: ch.to, plain: ch.plain, lands: ch.lands, throws: ch.throws }; selected = null; return render(); }
     const p = chess.get(from);
     const isHiddenQueen = from === state.hq?.mine; // already a queen: no promotion

@@ -52,29 +52,16 @@ test('pick kings, then Lash throws and Dynamo carries', async () => {
   assert.deepEqual([...a.errors, ...b.errors], []);
 });
 
-test('Abrams charges through the UI', async () => {
+test('Abrams through the UI: protected piece pushed, not captured', async () => {
   const { a, b } = await h.startGame(browser, server.url, { variant: 'deadlock' });
   await a.click('#dl-pick [data-k=mirage]'); await b.click('#dl-pick [data-k=mirage]');
-  // 1. Nc3 d6 2. h3 Bxh3 (Lash could grab a pawn next to h3; clicking h3 again just captures).
-  // A knight move offers a Dynamo carry first: click c3 again to jump alone.
+  // 1. a3 d6 2. h4 Bh3 3. h5 Qc8: the queen protects the bishop on h3.
+  await h.playMoves([[a, 'a2', 'a3'], [b, 'd7', 'd6'], [a, 'h2', 'h4'], [b, 'c8', 'h3'], [a, 'h4', 'h5'], [b, 'd8', 'c8']]);
   await h.waitYourMove(a);
-  await a.click('[data-sq=b1]'); await a.click('[data-sq=c3]');
-  await a.waitForSelector('.sq.throw-at[data-sq=c3]');
-  await a.click('[data-sq=c3]');
-  await h.playMoves([[b, 'd7', 'd6'], [a, 'h2', 'h3']]);
-  await h.waitYourMove(b);
-  await b.click('[data-sq=c8]'); await b.click('[data-sq=h3]');
-  await b.waitForSelector('.sq.throw-at[data-sq=h3]');
-  await b.click('[data-sq=h3]');
-  await h.waitMoves(a, 4);
-  await h.waitYourMove(a);
-  // Rh1 charges the bishop on h3 and shoves it to h4, where nothing protects it.
+  // Rh1 at h3: the bishop is shoved to h4 (unprotected) and the rook stops on h3.
   await a.click('[data-sq=h1]'); await a.click('[data-sq=h3]');
-  await a.waitForSelector('.sq.throw-at[data-sq=h3]');
-  assert.match(await h.status(a), /Abrams charge/);
-  await a.click('[data-sq=h4]');
-  await h.waitMoves(b, 5);
-  assert.equal(await h.pieceAt(b, 'h4'), 'bB', 'the bishop was shoved to h4');
+  await h.waitMoves(b, 7);
+  assert.equal(await h.pieceAt(b, 'h4'), 'bB', 'the bishop was pushed, not taken');
   assert.equal(await h.pieceAt(b, 'h3'), 'wR');
   assert.equal(await lastMove(b), 'Rh3»h4');
   assert.deepEqual([...a.errors, ...b.errors], []);

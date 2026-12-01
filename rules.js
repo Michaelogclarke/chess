@@ -289,15 +289,17 @@ class RulesBoard {
           }
         }
       }
-      // Abrams (rook): charge into the first enemy piece on a line and shove it
-      // along until it stands on a square its own side doesn't protect.
+      // Abrams (rook): a protected enemy piece on its line is shoved along until
+      // it stands on a square its side doesn't protect; the rook stops in front
+      // of it and takes nothing. (Unprotected pieces, or ones that can't be
+      // shoved anywhere safe, are simply captured. See legal().)
       if (p.type === 'r') {
         for (const [df, dr] of RAYS.r) {
           let t = i;
           do { t = this.step(t, df, dr); } while (t >= 0 && empty(t));
           if (t < 0 || t === this.tower) continue;
           const target = pieceOf(this.cells[t]);
-          if (target.color === color || target.type === 'k') continue;
+          if (target.color === color || target.type === 'k' || !this.attacked(t, opp)) continue;
           for (let s = this.step(t, df, dr); empty(s) && !lastRankPawn(target, s); s = this.step(s, df, dr)) {
             const rookTo = this.step(s, -df, -dr);
             const b = this.clone();
@@ -418,7 +420,12 @@ class RulesBoard {
         return !b.kingAttacked(color);
       });
     }
-    if (this.cfg.deadlock) moves = moves.filter((m) => m.piece !== 'q' || this.yamatoAllows(m));
+    if (this.cfg.deadlock) {
+      moves = moves.filter((m) => m.piece !== 'q' || this.yamatoAllows(m));
+      // Abrams: where a push is possible it replaces capturing that piece.
+      const pushes = new Set(moves.filter((m) => m.charge).map((m) => m.from + m.to));
+      moves = moves.filter((m) => !(m.piece === 'r' && m.captured && !m.charge && pushes.has(m.from + m.to)));
+    }
     return moves;
   }
   pseudoMoves(color) { return this.legal(color); }
