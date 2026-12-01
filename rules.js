@@ -226,7 +226,7 @@ class RulesBoard {
     if (this.cfg.deadlock) {
       // Kings are never captured in Deadlock.
       for (let k = out.length - 1; k >= 0; k--) if (out[k].captured === 'k') out.splice(k, 1);
-      if (!noSpecial) { this.deadlockMoves(color, out); this.yamatoFlights(color, out); }
+      if (!noSpecial) this.deadlockMoves(color, out);
     }
     // The watchtower: either player may move it like a bishop (it never captures).
     if (this.tower != null) {
@@ -330,8 +330,9 @@ class RulesBoard {
     }
   }
 
-  // Yamato (queen): besides capturing, she can fly to any empty square behind
-  // one of your own pawns (same file, nearer your side) that isn't attacked.
+  // Yamato (queen): moves along her normal lines, but only to capture or to an
+  // empty square behind one of your own pawns (same file, nearer your side)
+  // that the opponent doesn't attack.
   behindOwnPawn(d, color) {
     const f = d % 8, r = Math.floor(d / 8), P = color === 'w' ? 'P' : 'p';
     for (let rr = 0; rr < 8; rr++) if (this.cells[rr * 8 + f] === P && (color === 'w' ? rr > r : rr < r)) return true;
@@ -344,16 +345,6 @@ class RulesBoard {
     const d = idx(m.to);
     return b.behindOwnPawn(d, m.color) && !b.attacked(d, other(m.color));
   }
-  yamatoFlights(color, out) {
-    for (let i = 0; i < 64; i++) {
-      if (this.cells[i] !== (color === 'w' ? 'Q' : 'q')) continue;
-      for (let d = 0; d < 64; d++) {
-        if (d === i || this.cells[d] || d === this.tower || !this.behindOwnPawn(d, color)) continue;
-        out.push({ from: sqName(i), to: sqName(d), piece: 'q', color });
-      }
-    }
-  }
-
   jumpReady(color) { return !!this.cfg.deadlock && this.kingType[color] === 'holiday' && this.played[color] - this.lastJump[color] >= 3; }
   jumpWait(color) { return Math.max(0, 3 - (this.played[color] - this.lastJump[color])); }
 

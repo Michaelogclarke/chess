@@ -7,19 +7,19 @@ const DL = { deadlock: true, check: true };
 const board = (fen, kings = { w: 'mirage', b: 'mirage' }) => { const b = new RulesBoard(DL, fen); b.kingType = { ...kings }; return b; };
 const plain = (b, from) => b.legal().filter((m) => m.from === from && !m.throwTo && !m.carry && !m.charge).map((m) => m.to).sort();
 
-test('Yamato (queen): captures, or flies to any safe square behind her own pawns', () => {
-  // Pawn on a6: she can go to any square under it on the a-file that isn't attacked, from anywhere.
-  assert.deepEqual(plain(board('4k3/8/P7/8/8/8/8/3QK3 w - - 0 1'), 'd1'), ['a1', 'a2', 'a3', 'a4', 'a5']);
-  // A rook on h4 attacks a4, so that square is out.
-  assert.deepEqual(plain(board('4k3/8/P7/8/7r/8/8/3QK3 w - - 0 1'), 'd1'), ['a1', 'a2', 'a3', 'a5']);
-  // Captures along her normal lines are always allowed; quiet moves elsewhere are not.
+test('Yamato (queen): along her normal lines, only captures or safe squares behind her own pawns', () => {
+  // Pawn on a6: of the a-file squares under it, she can reach a1 (along rank 1) and a4 (diagonal).
+  assert.deepEqual(plain(board('4k3/8/P7/8/8/8/8/3QK3 w - - 0 1'), 'd1'), ['a1', 'a4']);
+  // A rook on h4 attacks a4, so only a1 is left.
+  assert.deepEqual(plain(board('4k3/8/P7/8/7r/8/8/3QK3 w - - 0 1'), 'd1'), ['a1']);
+  // Captures along her lines are always allowed; quiet moves elsewhere are not.
   const c = board('4k3/8/8/8/r7/8/3PP3/3QK3 w - - 0 1');
   assert.ok(plain(c, 'd1').includes('a4'));
   assert.ok(!plain(c, 'd1').includes('b3'));
-  // After 1.e4 a6: behind the e4 pawn, e2 and e3.
+  // After 1.e4 a6: e2 is behind the e4 pawn and on her diagonal; e3 isn't on any of her lines.
   const o = new RulesBoard(DL); o.kingType = { w: 'mirage', b: 'mirage' };
   o.move({ from: 'e2', to: 'e4' }); o.move({ from: 'a7', to: 'a6' });
-  assert.deepEqual(plain(o, 'd1'), ['e2', 'e3']);
+  assert.deepEqual(plain(o, 'd1'), ['e2']);
 });
 
 test('Dynamo (knight): brings a piece from beside it on the same jump', () => {
