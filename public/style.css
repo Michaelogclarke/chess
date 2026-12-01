@@ -780,3 +780,17 @@ a.btn.disabled { opacity: 0.5; pointer-events: none; }
 .icon.line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .gear .icon { width: 1.25rem; height: 1.25rem; vertical-align: middle; }
 #reroll .icon { width: 1.35rem; height: 1.35rem; vertical-align: middle; }
+
+/* ---------- Play on Lichess ---------- */
+.li-page .card { margin-bottom: 12px; }
+.li-page h2 { margin: 0 0 8px; font-size: 1.1rem; }
+.li-account { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.li-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.li-grid .card { margin-bottom: 0; display: flex; flex-direction: column; gap: 10px; }
+.li-grid .btns, .li-page .btns, #g-actions, #g-after { display: flex; gap: 8px; flex-wrap: wrap; }
+#challenge-form { display: flex; flex-direction: column; gap: 10px; }
+.li-rated { display: flex; align-items: center; gap: 8px; }
+.li-note { margin-top: 16px; }
+.li-notice { margin: 8px 0; padding: 8px 10px; border-radius: 6px; background: rgba(194, 123, 30, 0.2); }
+#g-actions { margin-top: 10px; }
+#g-after { margin-top: 10px; }

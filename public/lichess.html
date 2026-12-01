@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Play on Lichess · Chess Online</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#1f1d1a">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/nav.js"></script>
+</head>
+<body>
+  <nav id="nav" class="site-nav"></nav>
+
+  <!-- Turned off in settings, or by the site -->
+  <main id="view-off" class="page" hidden>
+    <h1>Play on Lichess</h1>
+    <p id="off-text" class="muted"></p>
+    <div class="btns"><button type="button" id="open-settings" class="primary">Open settings</button></div>
+  </main>
+
+  <!-- Lobby -->
+  <main id="view-lobby" class="page li-page" hidden>
+    <h1>Play on Lichess</h1>
+    <p class="muted">Get paired with players on lichess.org and play them on this board. Games count for your Lichess rating.</p>
+    <p id="li-error" class="error" hidden></p>
+
+    <div id="li-connect" class="card" hidden>
+      <h2>Connect your Lichess account</h2>
+      <p class="muted">You'll be sent to lichess.org to log in and allow this site to play games for you. Nothing else on your account is shared, and you can disconnect at any time.</p>
+      <button type="button" id="connect-btn" class="primary">Connect Lichess account</button>
+    </div>
+
+    <div id="li-main" hidden>
+      <div class="card li-account">
+        <div><strong id="li-user"></strong> <span id="li-ratings" class="muted small"></span></div>
+        <button type="button" id="disconnect-btn" class="small-btn">Disconnect</button>
+      </div>
+
+      <div id="li-games-card" class="card" hidden>
+        <h2>Your games in progress</h2>
+        <ul id="li-games" class="line-list"></ul>
+      </div>
+
+      <div id="li-incoming-card" class="card" hidden>
+        <h2>Challenges for you</h2>
+        <ul id="li-incoming" class="line-list"></ul>
+      </div>
+
+      <div class="li-grid">
+        <div class="card">
+          <h2>Play a random opponent</h2>
+          <p class="muted small">Lichess only allows Rapid and Classical games for this (10 minutes or more).</p>
+          <div class="chips" id="seek-times">
+            <button type="button" data-t="10+0" class="on">10+0</button>
+            <button type="button" data-t="10+5">10+5</button>
+            <button type="button" data-t="15+10">15+10</button>
+            <button type="button" data-t="30+0">30+0</button>
+          </div>
+          <label class="toggle li-rated"><input type="checkbox" id="seek-rated" checked> <span>Rated</span></label>
+          <div class="btns">
+            <button type="button" id="seek-btn" class="primary">Find an opponent</button>
+            <button type="button" id="seek-cancel" hidden>Cancel</button>
+          </div>
+          <p id="seek-status" class="muted small" hidden></p>
+        </div>
+
+        <div class="card">
+          <h2>Challenge a Lichess player</h2>
+          <form id="challenge-form">
+            <input id="ch-user" placeholder="Lichess username" maxlength="30" required autocomplete="off">
+            <div class="chips" id="ch-times">
+              <button type="button" data-t="3+2">3+2</button>
+              <button type="button" data-t="5+3" class="on">5+3</button>
+              <button type="button" data-t="10+0">10+0</button>
+              <button type="button" data-t="15+10">15+10</button>
+            </div>
+            <label class="toggle li-rated"><input type="checkbox" id="ch-rated"> <span>Rated</span></label>
+            <div class="btns"><button type="submit" class="primary">Send challenge</button></div>
+          </form>
+          <ul id="li-outgoing" class="line-list"></ul>
+        </div>
+      </div>
+    </div>
+
+    <p class="muted small li-note">Fair play: Stockfish, coaching and hint arrows are switched off during Lichess games, as Lichess requires. You can review a game with Stockfish after it ends.</p>
+  </main>
+
+  <!-- Game -->
+  <main id="view-game" class="game" hidden>
+    <section class="board-col">
+      <div class="player" id="top-player"><span class="name"></span><span class="rating"></span><span class="clock"></span></div>
+      <div class="board-row">
+        <div class="board-wrap"><div id="board" class="board" aria-label="Chess board"></div></div>
+      </div>
+      <div class="player" id="bottom-player"><span class="name"></span><span class="rating"></span><span class="clock"></span></div>
+    </section>
+
+    <aside class="side">
+      <div class="card">
+        <div id="g-status" class="status"></div>
+        <p id="g-sub" class="muted small"></p>
+        <p id="g-notice" class="li-notice" hidden></p>
+        <div class="btns" id="g-actions">
+          <button type="button" id="g-abort" hidden>Abort</button>
+          <button type="button" id="g-draw" hidden>Offer draw</button>
+          <button type="button" id="g-draw-yes" class="primary" hidden>Accept draw</button>
+          <button type="button" id="g-draw-no" hidden>Decline</button>
+          <button type="button" id="g-claim" class="primary" hidden>Claim victory</button>
+          <button type="button" id="g-resign" hidden>Resign</button>
+        </div>
+        <div class="btns" id="g-after" hidden>
+          <a id="g-review" class="btn primary" href="#">Review with Stockfish</a>
+          <a id="g-lichess" class="btn" href="#" target="_blank" rel="noopener">Open on lichess.org</a>
+          <a class="btn" href="#">Back to lobby</a>
+        </div>
+      </div>
+      <div class="card moves-card"><ol id="moves" class="moves"></ol></div>
+      <div class="card chat">
+        <ol id="chat-log" class="chat-log" aria-live="polite"></ol>
+        <form id="chat-form" class="copy">
+          <input id="chat-input" maxlength="140" placeholder="Chat with your opponent" autocomplete="off">
+          <button type="submit">Send</button>
+        </form>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="/lichess.js"></script>
+</body>
+</html>
