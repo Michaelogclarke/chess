@@ -103,6 +103,14 @@
             <button type="button" data-v="hiddenking"><strong>Hidden King</strong><span>Any piece is secretly the king</span></button>
             <button type="button" data-v="hiddenking_swap"><strong>Hidden King</strong><span>Plus one king swap</span></button>
             <button type="button" data-v="fog"><strong>Fog of War</strong><span>See only what your pieces see</span></button>
+            <button type="button" data-v="hologram"><strong>Hologram</strong><span>Your king is a decoy</span></button>
+            <button type="button" data-v="invisibleking"><strong>Invisible King</strong><span>Your opponent can't see it</span></button>
+            <button type="button" data-v="invisibleking_tower"><strong>Invisible King</strong><span>Plus a shared watchtower</span></button>
+            <button type="button" data-v="doorman"><strong>Doorman</strong><span>Left and right edges join</span></button>
+            <button type="button" data-v="teleport"><strong>Teleport</strong><span>King jumps every 10 moves</span></button>
+            <button type="button" data-v="grapple"><strong>Grapple</strong><span>Throw pieces, no cooldown</span></button>
+            <button type="button" data-v="grapple_3"><strong>Grapple</strong><span>Throw every 3 moves</span></button>
+            <button type="button" data-v="grapple_5"><strong>Grapple</strong><span>Throw every 5 moves</span></button>
           </div>
           <p id="variant-help" class="muted small"></p>
         </fieldset>
@@ -171,6 +179,14 @@
       hiddenking: "No kings on the board. Each player secretly picks one of their pieces as their king; capture your opponent's to win. No check.",
       hiddenking_swap: 'Hidden King, plus once per game (as your move) you can make another of your pieces your king. It becomes a visible king that moves only like a king.',
       fog: "You only see squares your pieces can reach. There's no check: capture the king to win.",
+      hologram: "The king on the board is a hologram. Each player secretly picks one other piece as their real king. Capture the hologram and the real king is revealed and becomes a king; capture a real king to win. No check.",
+      invisibleking: "Your opponent can't see your king, and you can't see theirs. A piece that moves through or onto a king captures it and wins. No check, so pinned pieces can move.",
+      invisibleking_tower: "Invisible King, plus a neutral watchtower in the centre. Either player can move it like a bishop as their turn. It can't capture or be captured, blocks pieces, and any king on its diagonals becomes visible.",
+      doorman: "The left and right edges are joined: a piece leaving the a-file comes back on the h-file (and the other way). The top and bottom are walls. Normal check and checkmate.",
+      teleport: "Once every 10 of your moves your king can jump to any empty square, but not while it's under attack. No check: the king can walk into danger, and capturing it wins.",
+      grapple: "Instead of capturing, move onto the piece and throw it on, using your piece's own move (a knight throws it another L). Kings can't be thrown. Normal check rules. No cooldown.",
+      grapple_3: "Grapple, but after a throw you must make 3 moves before throwing again.",
+      grapple_5: "Grapple, but after a throw you must make 5 moves before throwing again.",
     };
     let me = { accounts: false, user: null };
 

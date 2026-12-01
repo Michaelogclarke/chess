@@ -5,7 +5,8 @@ const glicko2 = require('./glicko2');
 
 const SPEEDS = ['bullet', 'blitz', 'rapid', 'classical'];
 // Each variant has one rating of its own, whatever the time control.
-const VARIANT_CATEGORIES = ['crazyhouse', 'hiddenqueen', 'hiddenqueen_nocheck', 'hiddenking', 'hiddenking_swap', 'fog'];
+const VARIANT_CATEGORIES = ['crazyhouse', 'hiddenqueen', 'hiddenqueen_nocheck', 'hiddenking', 'hiddenking_swap', 'fog',
+  'hologram', 'invisibleking', 'invisibleking_tower', 'doorman', 'teleport', 'grapple', 'grapple_3', 'grapple_5'];
 const CATEGORIES = [...SPEEDS, ...VARIANT_CATEGORIES];
 // Rating category for a game: its variant, or for standard chess its speed.
 const ratingCategory = (variant, time) => (variant && variant !== 'standard' ? variant : categoryFor(time));

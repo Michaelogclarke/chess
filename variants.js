@@ -3,6 +3,7 @@
 // move into danger, and the game ends when a king is captured.
 
 const { Chess } = require('chess.js');
+const { RulesBoard } = require('./rules.js');
 
 const VARIANTS = {
   standard: 'Standard',
@@ -12,7 +13,28 @@ const VARIANTS = {
   hiddenking: 'Hidden King',
   hiddenking_swap: 'Hidden King (Swap)',
   fog: 'Fog of War',
+  hologram: 'Hologram',
+  invisibleking: 'Invisible King',
+  invisibleking_tower: 'Invisible King (Watchtower)',
+  doorman: 'Doorman',
+  teleport: 'Teleport',
+  grapple: 'Grapple',
+  grapple_3: 'Grapple (3-move cooldown)',
+  grapple_5: 'Grapple (5-move cooldown)',
 };
+
+// Variants played on the configurable rules engine (rules.js).
+const RULES = {
+  hologram: { royalKings: false }, // the king on the board is a hologram; see Hidden King below
+  invisibleking: { invisible: true, royalKings: true },
+  invisibleking_tower: { invisible: true, royalKings: true, tower: true },
+  doorman: { wrap: true, check: true },
+  teleport: { teleport: true, royalKings: true },
+  grapple: { check: true, throwCooldown: 0 },
+  grapple_3: { check: true, throwCooldown: 3 },
+  grapple_5: { check: true, throwCooldown: 5 },
+};
+const isInvisible = (v) => v === 'invisibleking' || v === 'invisibleking_tower';
 
 const FILES = 'abcdefgh';
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -231,9 +253,10 @@ class FogBoard {
 }
 
 // Variants without check (you can leave your king attacked; capture it to win).
-const NO_CHECK = new Set(['fog', 'hiddenqueen_nocheck', 'hiddenking', 'hiddenking_swap']);
+const NO_CHECK = new Set(['fog', 'hiddenqueen_nocheck', 'hiddenking', 'hiddenking_swap', 'hologram', 'invisibleking', 'invisibleking_tower', 'teleport']);
 const isHiddenQueen = (v) => v === 'hiddenqueen' || v === 'hiddenqueen_nocheck';
-const isHiddenKing = (v) => v === 'hiddenking' || v === 'hiddenking_swap';
+// Hologram reuses Hidden King's secret pick (its visible king is a decoy).
+const isHiddenKing = (v) => v === 'hiddenking' || v === 'hiddenking_swap' || v === 'hologram';
 // Hidden King starts with no kings (and so no castling).
 const NO_KINGS = 'rnbq1bnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR w - - 0 1';
 
@@ -338,6 +361,11 @@ class CrazyhouseBoard {
 }
 
 function newBoard(variant) {
+  if (RULES[variant]) {
+    // The watchtower starts on one of the four centre squares, so it isn't always the same colour.
+    const towerStart = ['d4', 'e4', 'd5', 'e5'][Math.floor(Math.random() * 4)];
+    return new RulesBoard({ ...RULES[variant], towerStart });
+  }
   if (variant === 'crazyhouse') return new CrazyhouseBoard();
   if (isHiddenKing(variant)) return new FogBoard(NO_KINGS);
   return NO_CHECK.has(variant) ? new FogBoard() : new Chess();
@@ -366,6 +394,12 @@ function hiddenKingAfterMove(game, m) {
   if (m.captured && takenSquare === game.hk[opp].square) {
     game.hk[opp].captured = true;
     game.chess.kingCaptured = opp;
+  } else if (game.variant === 'hologram' && m.captured === 'k' && !game.hk[opp].revealed) {
+    // Hologram: the king on the board was a decoy. The real one is revealed
+    // and becomes a king (it moves like one from now on; capturing it wins).
+    game.hk[opp].revealed = true;
+    game.chess.put({ type: 'k', color: opp }, game.hk[opp].square);
+    for (const ch of opp === 'w' ? 'KQ' : 'kq') game.chess.castling = game.chess.castling.replace(ch, '');
   }
 }
 
@@ -490,6 +524,19 @@ function snapshot(game, m, shownSan) {
   if (isHiddenQueen(game.variant)) snap.hq = JSON.parse(JSON.stringify(game.hq));
   if (isHiddenKing(game.variant)) snap.hk = JSON.parse(JSON.stringify(game.hk));
   if (game.variant === 'fog') snap.vis = { w: [...game.chess.visible('w')], b: [...game.chess.visible('b')] };
+  if (game.chess instanceof RulesBoard) {
+    const b = game.chess;
+    if (b.tower != null) snap.tower = sqName(b.tower);
+    if (isInvisible(game.variant)) {
+      snap.kings = {}; snap.seen = {};
+      for (const c of ['w', 'b']) {
+        const k = b.kings(c)[0];
+        snap.kings[c] = k == null ? null : sqName(k);
+        snap.seen[c] = k == null || !b.kingHidden(k);
+      }
+      snap.kingMove = m?.piece === 'k';
+    }
+  }
   return snap;
 }
 
@@ -518,14 +565,36 @@ function viewFor(game, viewer) {
       fen = hideFog(s.fen, s.vis[fogSide]);
       if (i > 0 && s.color !== fogSide) { san = '•••'; from = to = null; }
     }
-    return { fen, san, from, to, color: s.color, uci: over ? s.uci : null, fog, pockets: s.pockets || null };
+    if (!over && s.kings) {
+      // Invisible King: a king the viewer can't see is taken off their board,
+      // and its own moves are shown without saying where it went.
+      const cells = expand(fen);
+      for (const c of ['w', 'b']) {
+        if (c === viewer || s.seen[c] || !s.kings[c]) continue;
+        cells[idx(s.kings[c])] = null;
+        if (i > 0 && s.color === c && s.kingMove) { san = 'K?'; from = to = null; }
+      }
+      fen = withPlacement(fen, cells);
+    }
+    return { fen, san, from, to, color: s.color, uci: over ? s.uci : null, fog, pockets: s.pockets || null, tower: s.tower || null };
   });
   const live = positions.at(-1);
 
   let dests = null;
   let drops = null;
   const turn = game.chess.turn();
-  if (game.variant === 'crazyhouse') {
+  let throws = null;
+  if (game.chess instanceof RulesBoard) {
+    if (viewer && viewer === turn && game.status === 'playing') {
+      dests = {};
+      throws = {};
+      for (const m of game.chess.legal(viewer)) {
+        if (!(dests[m.from] ||= []).includes(m.to)) dests[m.from].push(m.to);
+        if (m.throwTo) ((throws[`${m.from}>${m.to}`] ||= { to: [], capture: false }).to.push(m.throwTo));
+      }
+      for (const m of game.chess.legal(viewer)) if (!m.throwTo && throws[`${m.from}>${m.to}`]) throws[`${m.from}>${m.to}`].capture = true;
+    }
+  } else if (game.variant === 'crazyhouse') {
     if (viewer && viewer === turn && game.status === 'playing') ({ moves: dests, drops } = game.chess.dests(viewer));
   } else if (viewer && viewer === turn && game.status === 'playing') {
     dests = {};
@@ -555,6 +624,7 @@ function viewFor(game, viewer) {
       mine: viewer && !over ? game.hk[viewer].square : null,
       royal: over ? { w: game.hk.w.square, b: game.hk.b.square } : null,
       swapped: { w: game.hk.w.swapped, b: game.hk.b.swapped },
+      revealed: { w: !!game.hk.w.revealed, b: !!game.hk.b.revealed },
       canSwap: !!(viewer && game.variant === 'hiddenking_swap' && game.status === 'playing'
         && turn === viewer && !game.hk[viewer].swapped),
     };
@@ -572,7 +642,42 @@ function viewFor(game, viewer) {
     fog: live.fog,
     hq,
     hk,
+    throws,
+    tower: live.tower,
+    note: variantNote(game, viewer),
   };
+}
+
+// A line of help under the status for the custom variants.
+function variantNote(game, viewer) {
+  const b = game.chess;
+  if (!(b instanceof RulesBoard) || game.status !== 'playing') return null;
+  const v = game.variant;
+  if (v === 'doorman') return 'The a- and h-files are joined: pieces can leave one side and come back on the other (not top or bottom).';
+  if (!viewer) return null;
+  if (v === 'teleport') {
+    const wait = b.teleportWait(viewer);
+    const k = b.kings(viewer)[0];
+    if (wait > 0) return `Teleport ready in ${wait} move${wait === 1 ? '' : 's'}. No check: a king can be captured, and that wins.`;
+    if (k != null && b.attacked(k, viewer === 'w' ? 'b' : 'w')) return 'Your king is under attack, so it can\'t teleport right now.';
+    return 'Teleport ready: your king can jump to any empty square this move.';
+  }
+  if (v.startsWith('grapple')) {
+    const wait = b.throwWait(viewer);
+    const how = 'Capture as usual, or move in and throw the piece on with your piece\'s own move.';
+    return wait > 0 ? `Throw ready in ${wait} move${wait === 1 ? '' : 's'}.` : `Throw ready. ${how}`;
+  }
+  if (isInvisible(v)) {
+    const k = b.kings(viewer)[0];
+    const seen = k != null && !b.kingHidden(k);
+    return (seen ? 'The watchtower can see your king: your opponent knows where it is!'
+      : 'Your king is invisible to your opponent.') + ' A piece that moves through or onto a king captures it and wins.';
+  }
+  if (v === 'hologram') {
+    return game.hk?.[viewer]?.revealed ? 'Your real king has been revealed. If it\'s captured, you lose.'
+      : 'The king on the board is a hologram. If it\'s captured, your real king is revealed.';
+  }
+  return null;
 }
 
 // ---------- saving live games ----------
@@ -581,6 +686,7 @@ function viewFor(game, viewer) {
 // their start position; the other boards save their own fields.
 function serializeBoard(game) {
   const b = game.chess;
+  if (b instanceof RulesBoard) return { kind: 'rules', data: b.toJSON() };
   if (b instanceof FogBoard) {
     return { kind: 'fog', cells: b.cells, turn: b._turn, castling: b.castling, ep: b.ep, half: b.half, full: b.full,
       history: b._history, kingCaptured: b.kingCaptured };
@@ -594,6 +700,7 @@ function serializeBoard(game) {
 }
 
 function restoreBoard(variant, data) {
+  if (data.kind === 'rules') return RulesBoard.fromJSON(data.data);
   if (data.kind === 'fog') {
     const b = new FogBoard();
     Object.assign(b, { cells: data.cells, _turn: data.turn, castling: data.castling, ep: data.ep, half: data.half,
@@ -615,5 +722,5 @@ function restoreBoard(variant, data) {
 
 module.exports = {
   serializeBoard, restoreBoard,
-  VARIANTS, NO_CHECK, isHiddenQueen, isHiddenKing, freshHiddenKing, hiddenKingAfterMove, hiddenKingCanSwap, newBoard, ready, freshHiddenQueen, applyHiddenQueens, hiddenQueenAfterMove, hiddenQueenCheckMove, snapshot, viewFor,
+  VARIANTS, NO_CHECK, RulesBoard, isHiddenQueen, isHiddenKing, freshHiddenKing, hiddenKingAfterMove, hiddenKingCanSwap, newBoard, ready, freshHiddenQueen, applyHiddenQueens, hiddenQueenAfterMove, hiddenQueenCheckMove, snapshot, viewFor,
 };

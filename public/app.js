@@ -63,6 +63,9 @@ class BoardView {
   }
 }
 const isVariant = () => !!state && !!state.variant && state.variant !== 'standard';
+// Variants with a secret king pick (Hologram's visible king is a decoy).
+const hkVariant = () => !!state?.variant && (state.variant.startsWith('hiddenking') || state.variant === 'hologram');
+let throwPick = null; // Grapple: { from, at, options: [squares], capture: bool } while choosing where to throw
 const makeBoard = (fen, check) => (isVariant() ? new BoardView(fen, check) : new Chess(fen));
 // Legal destination squares for a piece on the live board.
 const legalTargets = (sq) => (state?.dests ? state.dests[sq] || [] : chess.moves({ square: sq, verbose: true }).map((m) => m.to));
@@ -136,7 +139,7 @@ socket.on('state', (s) => {
   receivedAt = performance.now();
   chess = makeBoard(s.fen, s.inCheck);
   if (s.status !== 'over') rematchDismissed = false;
-  if (s.moves.length !== prevMoves) selected = null;
+  if (s.moves.length !== prevMoves) { selected = null; throwPick = null; }
   if (s.variant?.startsWith('hiddenqueen') && s.status === 'playing' && prevRevealed) {
     for (const c of ['w', 'b']) {
       if (s.hq?.revealed?.[c] && !prevRevealed[c]) {
@@ -183,6 +186,7 @@ function syncPositions() {
         fen: p.fen,
         fog: p.fog,
         pockets: p.pockets,
+        tower: p.tower,
         move: i === 0 ? null : { from: p.from, to: p.to, san: p.san, color: p.color, uci: p.uci },
       }))
     : buildPositions(state.moves);
@@ -232,13 +236,14 @@ function render() {
   const live = viewPly === null;
   const shown = live ? chess : makeBoard(positions[viewPly].fen, false);
   const fog = new Set((live ? state.fog : positions[viewPly].fog) || []);
-  const isHK = state.variant?.startsWith('hiddenking');
+  const isHK = hkVariant();
   // Setup: pick your hidden queen (a pawn) or hidden king (any piece).
   const hqPick = state.status === 'setup' && myColor && !(isHK ? state.hk?.mine : state.hq?.mine);
   // Hidden King (Swap): choosing which piece becomes your king.
   const swapPick = live && swapMode && state.hk?.canSwap;
   const lastMove = live ? state.lastMove : positions[viewPly].move;
-  const targets = new Set(live && dropPiece ? (state.drops?.[dropPiece] || []) : !live || !selected ? []
+  const towerSq = live ? state.tower : positions[viewPly]?.tower;
+  const targets = new Set(live && throwPick ? throwPick.options : live && dropPiece ? (state.drops?.[dropPiece] || []) : !live || !selected ? []
     : myTurn() ? legalTargets(selected)
     : premoveDests(selected));
   const kingInCheck = shown.inCheck()
@@ -271,8 +276,17 @@ function render() {
       p.style.backgroundImage = `url(${pieceUrl(piece.color, piece.type)})`;
       el.appendChild(p);
     }
+    if (sq === towerSq) {
+      // The neutral watchtower (Invisible King + Watchtower).
+      const t = document.createElement('span');
+      t.className = 'pc tower';
+      t.style.backgroundImage = 'url(/img/watchtower.svg)';
+      t.title = 'Watchtower: either player can move it like a bishop';
+      el.appendChild(t);
+    }
+    if (live && throwPick && sq === throwPick.at) el.classList.add('throw-at');
     if (targets.has(sq)) el.classList.add(piece ? 'capture' : 'target');
-    if (hqPick && piece?.color === myColor && (isHK || piece.type === 'p')) el.classList.add('hq-pick');
+    if (hqPick && piece?.color === myColor && (isHK ? !(state.variant === 'hologram' && piece.type === 'k') : piece.type === 'p')) el.classList.add('hq-pick');
     if (swapPick && piece?.color === myColor && sq !== state.hk.mine) el.classList.add('hq-pick');
 
     // Coordinates on the edge squares.
@@ -335,6 +349,10 @@ function renderPanel() {
     text = !myColor ? 'Waiting for players…'
       : state.isPublic ? 'Waiting for an opponent. Your game is listed in the lobby.'
       : 'Waiting for your opponent to join…';
+  } else if (state.status === 'setup' && state.variant === 'hologram') {
+    text = !myColor ? 'Players are choosing their real kings…'
+      : state.hk?.mine ? `Your real king is the piece on ${state.hk.mine}. Waiting for your opponent to choose…`
+      : 'Choose your real king: click any of your pieces except the king. The king on the board is a hologram. If it\'s captured, your real king is revealed and becomes a king. Capturing a real king wins.';
   } else if (state.status === 'setup' && state.variant?.startsWith('hiddenking')) {
     text = !myColor ? 'Players are choosing their hidden kings…'
       : state.hk?.mine ? `Your hidden king is the piece on ${state.hk.mine}. Waiting for your opponent to choose…`
@@ -370,7 +388,7 @@ function renderPanel() {
     + (isVariant() ? ` · ${state.variantName}` : '')
     + (state.archived ? ' · Saved game' : '');
   $('status').append(sub);
-  if (state.variant?.startsWith('hiddenking') && state.status === 'playing' && state.hk?.mine) {
+  if (hkVariant() && state.status === 'playing' && state.hk?.mine && !state.hk.revealed?.[myColor]) {
     const hint = document.createElement('span');
     hint.className = 'status-sub';
     const p = chess.get(state.hk.mine);
@@ -379,6 +397,14 @@ function renderPanel() {
       ? '♚ Swap: click the piece that should become your king (it will move like a king and everyone will see it). Click Swap again to cancel.'
       : `♚ Your hidden king is the ${p ? NAMES[p.type] : 'piece'} on ${state.hk.mine}. If it's captured, you lose.`
         + (state.hk.swapped?.[myColor] ? ' (You have used your swap.)' : '');
+    $('status').append(hint);
+  }
+  if (state.status === 'playing' && (state.note || throwPick)) {
+    const hint = document.createElement('span');
+    hint.className = 'status-sub';
+    hint.textContent = throwPick
+      ? `Throw: click a highlighted square to throw the piece there${throwPick.capture ? `, or click ${throwPick.at} again to just capture it` : ''}. Click anywhere else to cancel.`
+      : state.note;
     $('status').append(hint);
   }
   if (state.variant?.startsWith('hiddenqueen') && state.status === 'playing' && state.hq?.mine && !state.hq.revealed?.[myColor]) {
@@ -535,7 +561,11 @@ function squareAt(x, y) {
   return squaresInOrder()[row * 8 + col];
 }
 
-const ownPiece = (sq) => { const p = chess.get(sq); return p && p.color === myColor; };
+const ownPiece = (sq) => {
+  // Either player may move the watchtower on their turn.
+  if (sq && sq === state?.tower && viewPly === null && myTurn()) return true;
+  const p = chess.get(sq); return p && p.color === myColor;
+};
 const myTurn = () => state && state.turn === myColor;
 const canInteract = () => state && state.status === 'playing' && myColor && viewPly === null && promoEl.hidden;
 const premovesOn = () => !!window.settings.get('premoves') && !isVariant();
@@ -647,10 +677,10 @@ boardEl.addEventListener('pointerdown', (e) => {
   // Looking at an old position: touching the board jumps back to the game.
   if (viewPly !== null && state?.status === 'playing') { goTo(null); return; }
   // Hidden King setup: click any of your pieces.
-  if (state?.status === 'setup' && myColor && state.variant?.startsWith('hiddenking') && !state.hk?.mine) {
+  if (state?.status === 'setup' && myColor && hkVariant() && !state.hk?.mine) {
     const sq = squareAt(e.clientX, e.clientY);
     const p = sq && chess.get(sq);
-    if (p && p.color === myColor) socket.emit('hk:pick', sq);
+    if (p && p.color === myColor && !(state.variant === 'hologram' && p.type === 'k')) socket.emit('hk:pick', sq);
     return;
   }
   // Hidden Queen setup: click one of your pawns.
@@ -672,6 +702,17 @@ boardEl.addEventListener('pointerdown', (e) => {
       swapMode = false;
       render();
     }
+    return;
+  }
+  // Grapple: choosing where to throw (or clicking the piece again to capture).
+  if (throwPick) {
+    const sq = squareAt(e.clientX, e.clientY);
+    const t = throwPick;
+    throwPick = null;
+    if (sq && t.options.includes(sq)) socket.emit('move', { from: t.from, to: t.at, throwTo: sq });
+    else if (sq === t.at && t.capture) socket.emit('move', { from: t.from, to: t.at });
+    selected = null;
+    render();
     return;
   }
   if (!canInteract()) return;
@@ -749,6 +790,8 @@ boardEl.addEventListener('pointercancel', () => endDrag(null));
 function tryMove(from, to) {
   if (isVariant()) {
     if (!legalTargets(from).includes(to)) { selected = ownPiece(to) ? to : null; return render(); }
+    const th = state.throws?.[`${from}>${to}`];
+    if (th) { throwPick = { from, at: to, options: th.to, capture: th.capture }; selected = null; return render(); }
     const p = chess.get(from);
     const isHiddenQueen = from === state.hq?.mine; // already a queen: no promotion
     if (!isHiddenQueen && p?.type === 'p' && to[1] === (p.color === 'w' ? '8' : '1')) return askPromotion(from, to);

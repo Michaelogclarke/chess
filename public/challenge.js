@@ -94,6 +94,14 @@
             <button type="button" data-v="hiddenking">Hidden King</button>
             <button type="button" data-v="hiddenking_swap">Hidden King (Swap)</button>
             <button type="button" data-v="fog">Fog of War</button>
+            <button type="button" data-v="hologram">Hologram</button>
+            <button type="button" data-v="invisibleking">Invisible King</button>
+            <button type="button" data-v="invisibleking_tower">Invisible King (Watchtower)</button>
+            <button type="button" data-v="doorman">Doorman</button>
+            <button type="button" data-v="teleport">Teleport</button>
+            <button type="button" data-v="grapple">Grapple</button>
+            <button type="button" data-v="grapple_3">Grapple (3-move cooldown)</button>
+            <button type="button" data-v="grapple_5">Grapple (5-move cooldown)</button>
         </div>
         <h3>You play</h3>
         <div class="chips" data-group="color">

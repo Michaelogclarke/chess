@@ -42,8 +42,8 @@
     const username = decodeURIComponent(location.pathname.split('/').pop());
     const CAT = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', classical: 'Classical', casual: 'Casual',
       crazyhouse: 'Crazyhouse', hiddenqueen: 'Hidden Queen', hiddenqueen_nocheck: 'Hidden Queen (No Check)',
-      hiddenking: 'Hidden King', hiddenking_swap: 'Hidden King (Swap)', fog: 'Fog of War' };
-    const VARIANT = { hiddenqueen: 'Hidden Queen', hiddenqueen_nocheck: 'Hidden Queen (No Check)', crazyhouse: 'Crazyhouse', fog: 'Fog of War', hiddenking: 'Hidden King', hiddenking_swap: 'Hidden King (Swap)' };
+      hiddenking: 'Hidden King', hiddenking_swap: 'Hidden King (Swap)', fog: 'Fog of War', hologram: 'Hologram', invisibleking: 'Invisible King', invisibleking_tower: 'Invisible King (Watchtower)', doorman: 'Doorman', teleport: 'Teleport', grapple: 'Grapple', grapple_3: 'Grapple (3-move cooldown)', grapple_5: 'Grapple (5-move cooldown)' };
+    const VARIANT = { hiddenqueen: 'Hidden Queen', hiddenqueen_nocheck: 'Hidden Queen (No Check)', crazyhouse: 'Crazyhouse', fog: 'Fog of War', hiddenking: 'Hidden King', hiddenking_swap: 'Hidden King (Swap)', hologram: 'Hologram', invisibleking: 'Invisible King', invisibleking_tower: 'Invisible King (Watchtower)', doorman: 'Doorman', teleport: 'Teleport', grapple: 'Grapple', grapple_3: 'Grapple (3-move cooldown)', grapple_5: 'Grapple (5-move cooldown)' };
     const fmtTime = (t) => (t ? `${t.initial / 60000}+${t.increment / 1000}` : '∞');
 
     // Profile picture from Neon Object Storage (the server redirects to a signed link).

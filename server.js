@@ -950,7 +950,7 @@ io.on('connection', (socket) => {
     broadcast(game);
   });
 
-  socket.on('move', ({ from, to, promotion, drop, swap } = {}) => {
+  socket.on('move', ({ from, to, promotion, drop, swap, throwTo } = {}) => {
     if (!isPlayer() || game.status !== 'playing') return;
     if (game.chess.turn() !== color) return socket.emit('state', stateFor(game, socket.id));
     if (game.variant === 'hiddenqueen' && game.status === 'playing') {
@@ -974,7 +974,9 @@ io.on('connection', (socket) => {
       } else {
         move = game.variant === 'crazyhouse'
           ? game.chess.move({ from, to, promotion, drop: typeof drop === 'string' ? drop : undefined })
-          : game.chess.move({ from, to, promotion: promotion || 'q' });
+          : game.chess instanceof variants.RulesBoard
+            ? game.chess.move({ from, to, promotion: promotion || 'q', throwTo: typeof throwTo === 'string' ? throwTo : undefined })
+            : game.chess.move({ from, to, promotion: promotion || 'q' });
       }
     } catch {
       return socket.emit('state', stateFor(game, socket.id)); // illegal: resync the client
@@ -1011,6 +1013,7 @@ io.on('connection', (socket) => {
     if (!isPlayer() || !variants.isHiddenKing(game.variant) || game.status !== 'setup') return;
     const p = typeof square === 'string' && /^[a-h][1-8]$/.test(square) ? game.chess.get(square) : null;
     if (!p || p.color !== color || game.hk[color].square) return;
+    if (game.variant === 'hologram' && p.type === 'k') return; // the visible king is the decoy
     game.hk[color].square = square;
     if (game.hk.w.square && game.hk.b.square) {
       game.snaps = [variants.snapshot(game)];
