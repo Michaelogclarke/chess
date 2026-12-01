@@ -950,7 +950,7 @@ io.on('connection', (socket) => {
     broadcast(game);
   });
 
-  socket.on('move', ({ from, to, promotion, drop, swap, throwTo, carry, charge } = {}) => {
+  socket.on('move', ({ from, to, promotion, drop, swap, throwTo, carry, charge, grab } = {}) => {
     if (!isPlayer() || game.status !== 'playing') return;
     if (game.chess.turn() !== color) return socket.emit('state', stateFor(game, socket.id));
     if (game.variant === 'hiddenqueen' && game.status === 'playing') {
@@ -976,7 +976,8 @@ io.on('connection', (socket) => {
           ? game.chess.move({ from, to, promotion, drop: typeof drop === 'string' ? drop : undefined })
           : game.chess instanceof variants.RulesBoard
             ? game.chess.move({ from, to, promotion: promotion || 'q', throwTo: typeof throwTo === 'string' ? throwTo : undefined,
-              carry: typeof carry === 'string' ? carry : undefined, charge: charge === true })
+              carry: typeof carry === 'string' ? carry : undefined, charge: charge === true,
+              grab: typeof grab === 'string' ? grab : undefined })
             : game.chess.move({ from, to, promotion: promotion || 'q' });
       }
     } catch {

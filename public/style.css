@@ -787,3 +787,6 @@ a.btn.disabled { opacity: 0.5; pointer-events: none; }
 .dl-pick .btns { display: flex; gap: 8px; margin: 8px 0; }
 .dl-pick p { margin: 0; }
 .sq.carry-land { box-shadow: inset 0 0 0 3px rgba(74, 139, 194, 0.85); }
+/* Teleport-only squares: a hollow diamond instead of a dot. */
+.sq.target.teleport::after { background: transparent; border: 2px solid rgba(74, 139, 194, 0.85); border-radius: 2px; transform: rotate(45deg) scale(0.8); }
+.sq.grabbed { box-shadow: inset 0 0 0 4px #c0392b; }

@@ -71,6 +71,9 @@ let throwPick = null;
 const CHOICE_TEXT = {
   throw: (c) => `Throw: click a highlighted square to throw the piece there${c.plain ? `, or click ${c.at} again for a normal move` : ''}.`,
   carry: (c) => `Dynamo: click one of your highlighted pieces to bring it along (it makes the same jump)${c.plain ? `, or click ${c.at} again to jump alone` : ''}.`,
+  lash: (c) => c.grab
+    ? `Lash: click where to throw the piece from ${c.grab} (anywhere on the bishop's diagonals)${c.plain ? `, or click ${c.at} again to just capture` : ''}.`
+    : `Lash: click an enemy piece next to ${c.at} to grab and throw it, or click ${c.at} again to just capture.`,
   charge: (c) => `Abrams charge: click the highlighted square to shove the piece there (nothing is captured)${c.plain ? `, or click ${c.at} again to capture it` : ''}.`,
 };
 const makeBoard = (fen, check) => (isVariant() ? new BoardView(fen, check) : new Chess(fen));
@@ -292,8 +295,11 @@ function render() {
       el.appendChild(t);
     }
     if (live && throwPick && sq === throwPick.at) el.classList.add('throw-at');
+    if (live && throwPick?.grab === sq) el.classList.add('grabbed');
     if (live && throwPick?.kind === 'carry' && Object.values(throwPick.lands || {}).includes(sq)) el.classList.add('carry-land');
     if (targets.has(sq)) el.classList.add(piece ? 'capture' : 'target');
+    // Mirage / Teleport: squares only reachable by teleporting look different.
+    if (live && selected && !throwPick && targets.has(sq) && state.teleports?.includes(sq) && chess.get(selected)?.type === 'k') el.classList.add('teleport');
     if (hqPick && piece?.color === myColor && (isHK ? !(state.variant === 'hologram' && piece.type === 'k') : piece.type === 'p')) el.classList.add('hq-pick');
     if (swapPick && piece?.color === myColor && sq !== state.hk.mine) el.classList.add('hq-pick');
 
@@ -728,7 +734,14 @@ boardEl.addEventListener('pointerdown', (e) => {
     const sq = squareAt(e.clientX, e.clientY);
     const t = throwPick;
     throwPick = null;
+    if (sq && t.kind === 'lash' && !t.grab && t.options.includes(sq)) {
+      // Lash, step 2: now choose where to throw the grabbed piece.
+      throwPick = { ...t, grab: sq, options: t.throws[sq] };
+      render();
+      return;
+    }
     if (sq && t.options.includes(sq)) {
+      if (t.kind === 'lash') { socket.emit('move', { from: t.from, to: t.at, grab: t.grab, throwTo: sq }); selected = null; render(); return; }
       const extra = t.kind === 'throw' ? { throwTo: sq } : t.kind === 'carry' ? { carry: sq } : { charge: true };
       socket.emit('move', { from: t.from, to: t.at, ...extra });
     } else if (sq === t.at && t.plain) socket.emit('move', { from: t.from, to: t.at });
@@ -812,7 +825,7 @@ function tryMove(from, to) {
   if (isVariant()) {
     if (!legalTargets(from).includes(to)) { selected = ownPiece(to) ? to : null; return render(); }
     const ch = state.choices?.[`${from}>${to}`];
-    if (ch) { throwPick = { from, at: to, kind: ch.kind, options: ch.to, plain: ch.plain, lands: ch.lands }; selected = null; return render(); }
+    if (ch) { throwPick = { from, at: to, kind: ch.kind, options: ch.to, plain: ch.plain, lands: ch.lands, throws: ch.throws }; selected = null; return render(); }
     const p = chess.get(from);
     const isHiddenQueen = from === state.hq?.mine; // already a queen: no promotion
     if (!isHiddenQueen && p?.type === 'p' && to[1] === (p.color === 'w' ? '8' : '1')) return askPromotion(from, to);

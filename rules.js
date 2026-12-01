@@ -219,7 +219,7 @@ class RulesBoard {
       }
     }
     if (this.cfg.deadlock) {
-      // Kings are never captured in Deadlock (a bishop on the king's line can grab it instead).
+      // Kings are never captured in Deadlock.
       for (let k = out.length - 1; k >= 0; k--) if (out[k].captured === 'k') out.splice(k, 1);
       if (!noSpecial) this.deadlockMoves(color, out);
     }
@@ -237,7 +237,7 @@ class RulesBoard {
     // With joined edges a square can be reached both ways round: list it once.
     const seen = new Set();
     return out.filter((m) => {
-      const key = `${m.from}${m.to}${m.throwTo || ''}${m.castle || ''}${m.teleport ? 't' : ''}${m.carry || ''}${m.charge ? 'c' : ''}${m.jump || ''}`;
+      const key = `${m.from}${m.to}${m.throwTo || ''}${m.castle || ''}${m.teleport ? 't' : ''}${m.carry || ''}${m.charge ? 'c' : ''}${m.jump || ''}${m.grab || ''}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -267,22 +267,25 @@ class RulesBoard {
     for (let i = 0; i < 64; i++) {
       const p = pieceOf(this.cells[i]);
       if (!p || p.color !== color) continue;
-      // Lash (bishop): move onto an enemy piece and throw it on along the same diagonal.
+      // Lash (bishop): capture first; then it may grab an enemy piece standing
+      // next to it and throw it to any empty square on its own diagonals.
+      // The king can be grabbed and thrown (even into check), never captured.
       if (p.type === 'b') {
-        for (const [df, dr] of RAYS.b) {
-          let t = i;
-          for (;;) {
-            t = this.step(t, df, dr);
-            if (t < 0 || t === this.tower) break;
-            if (!this.cells[t]) continue;
-            const target = pieceOf(this.cells[t]);
-            if (target.color === color) break;
-            for (let s = this.step(t, df, dr); empty(s); s = this.step(s, df, dr)) {
-              if (lastRankPawn(target, s)) continue;
-              out.push({ from: sqName(i), to: sqName(t), piece: 'b', color, captured: target.type === 'k' ? undefined : target.type,
-                throwTo: sqName(s), grabKing: target.type === 'k' || undefined });
+        for (const m of base) {
+          if (m.from !== sqName(i) || !m.captured || m.captured === 'k' || m.ep || m.throwTo) continue;
+          const L = idx(m.to);
+          for (const [ax, ay] of KING) {
+            const N = this.step(L, ax, ay);
+            const np = N >= 0 ? pieceOf(this.cells[N]) : null;
+            if (!np || np.color === color) continue;
+            // Squares the bishop reaches from where it landed, with the grabbed piece lifted.
+            const free = (t) => t >= 0 && t !== this.tower && (t === N || t === i || !this.cells[t]);
+            for (const [df, dr] of RAYS.b) {
+              for (let t = this.step(L, df, dr); free(t); t = this.step(t, df, dr)) {
+                if (t === N || lastRankPawn(np, t)) continue;
+                out.push({ ...m, grab: sqName(N), throwTo: sqName(t) });
+              }
             }
-            break;
           }
         }
       }
@@ -320,20 +323,14 @@ class RulesBoard {
     }
   }
 
-  // Yamato (queen): only to capture, to attack an enemy piece from where it
-  // lands, or to a square behind your own pawns that another piece protects.
+  // Yamato (queen): only to capture, or to a square behind your own pawns
+  // that another of your pieces protects.
   yamatoAllows(m) {
     if (m.captured) return true;
     const color = m.color;
     const b = this.clone();
     b._apply(m);
     const d = idx(m.to);
-    for (const [df, dr] of RAYS.q) {
-      for (let t = b.step(d, df, dr); t >= 0 && t !== b.tower; t = b.step(t, df, dr)) {
-        const p = pieceOf(b.cells[t]);
-        if (p) { if (p.color !== color) return true; break; }
-      }
-    }
     const f = d % 8, r = Math.floor(d / 8), P = color === 'w' ? 'P' : 'p';
     let behind = false;
     for (let rr = 0; rr < 8; rr++) if (b.cells[rr * 8 + f] === P && (color === 'w' ? rr > r : rr < r)) behind = true;
@@ -383,16 +380,15 @@ class RulesBoard {
   teleportWait(color) { const n = this.teleportEvery(color); return n == null ? null : Math.max(0, n - (this.played[color] - this.lastTeleport[color])); }
 
   // Is square i attacked by `by` (on the real board)?
-  // forKing: king safety. In Deadlock bishops grab kings instead of checking them.
-  attacked(i, by, forKing = false) {
+  // forKing: asking about king safety (kept for callers; every piece checks normally).
+  attacked(i, by, forKing = false) { // eslint-disable-line no-unused-vars
     const occ = (t) => t === this.tower || !!this.cells[t];
     const is = (t, types) => { const p = pieceOf(this.cells[t]); return p && p.color === by && types.includes(p.type); };
     const d = by === 'w' ? 1 : -1;
     for (const df of [-1, 1]) { const t = this.step(i, df, -d); if (t >= 0 && is(t, 'p')) return true; }
     for (const [df, dr] of KNIGHT) { const t = this.step(i, df, dr); if (t >= 0 && is(t, 'n')) return true; }
     for (const [df, dr] of KING) { const t = this.step(i, df, dr); if (t >= 0 && is(t, 'k')) return true; }
-    const diag = forKing && this.cfg.deadlock ? 'q' : 'bq';
-    for (const [types, dirs] of [[diag, RAYS.b], ['rq', RAYS.r]]) {
+    for (const [types, dirs] of [['bq', RAYS.b], ['rq', RAYS.r]]) {
       for (const [df, dr] of dirs) {
         let t = i;
         for (let k = 1; k < 8; k++) {
@@ -434,10 +430,10 @@ class RulesBoard {
   isDrawByFiftyMoves() { return this.half >= 100; }
 
   // Play a move given as { from, to, promotion, throwTo }.
-  move({ from, to, promotion, throwTo, carry, charge } = {}) {
+  move({ from, to, promotion, throwTo, carry, charge, grab } = {}) {
     const color = this._turn;
     const m = this.legal(color).find((x) => x.from === from && x.to === to && (x.throwTo || null) === (throwTo || null)
-      && (x.carry || null) === (carry || null) && !!x.charge === !!charge);
+      && (x.carry || null) === (carry || null) && !!x.charge === !!charge && (x.grab || null) === (grab || null));
     if (!m) throw new Error('Illegal move');
     const done = this._apply({ ...m, promotion: m.promotion ? (['q', 'r', 'b', 'n'].includes(promotion) ? promotion : 'q') : undefined });
     // Check marks (check variants only).
@@ -498,7 +494,8 @@ class RulesBoard {
     if (this.cfg.invisible && !captured && pieceOf(this.cells[ti])?.type === 'k') captured = 'k';
 
     const piece = this.cells[fi];
-    const thrownPiece = m.throwTo ? this.cells[ti] : null;
+    const thrownPiece = m.throwTo && !m.grab ? this.cells[ti] : null;
+    const grabbed = m.grab ? this.cells[idx(m.grab)] : null;
     this.cells[ti] = piece;
     this.cells[fi] = null;
     if (m.ep) this.cells[this.step(ti, 0, color === 'w' ? -1 : 1)] = null;
@@ -510,6 +507,7 @@ class RulesBoard {
     }
     if (m.promotion && !passThrough) this.cells[ti] = color === 'w' ? m.promotion.toUpperCase() : m.promotion;
     if (thrownPiece) this.cells[idx(m.throwTo)] = thrownPiece;
+    if (grabbed) { this.cells[idx(m.grab)] = null; this.cells[idx(m.throwTo)] = grabbed; }
     if (m.carry) { this.cells[idx(m.carryTo)] = this.cells[idx(m.carry)]; this.cells[idx(m.carry)] = null; }
     if (m.jump && captured) this.cells[idx(m.jump)] = null;
 
@@ -521,7 +519,8 @@ class RulesBoard {
       const letter = m.piece === 'p' ? (captured ? m.from[0] : '') : m.piece.toUpperCase();
       san = letter + (captured ? 'x' : '') + sqName(ti);
       if (m.promotion && !passThrough) san += '=' + m.promotion.toUpperCase();
-      if (m.throwTo) san += '>' + m.throwTo;
+      if (m.grab) san += `(${m.grab}>${m.throwTo})`;
+      else if (m.throwTo) san += '>' + m.throwTo;
       if (m.carry) {
         const c = pieceOf(this.cells[idx(m.carryTo)]);
         san += '&' + (c.type === 'p' ? '' : c.type.toUpperCase()) + m.carryTo;

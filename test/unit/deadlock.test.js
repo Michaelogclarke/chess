@@ -7,21 +7,19 @@ const DL = { deadlock: true, check: true };
 const board = (fen, kings = { w: 'mirage', b: 'mirage' }) => { const b = new RulesBoard(DL, fen); b.kingType = { ...kings }; return b; };
 const plain = (b, from) => b.legal().filter((m) => m.from === from && !m.throwTo && !m.carry && !m.charge).map((m) => m.to).sort();
 
-test('Yamato (queen): only captures, attacks, or protected squares behind your pawns', () => {
-  const b = board('4k3/8/8/8/8/8/3PP3/3QK3 w - - 0 1');
-  const q = plain(b, 'd1');
-  // Only a4 is allowed: from there the queen attacks the king on e8. Nothing else
-  // attacks or captures, and the squares behind the pawns (d1, e1) are taken.
-  assert.deepEqual(q, ['a4']);
-  // With a black rook on a4, Qd1-a4 captures and Qd1-c2? attacks? c2 is behind no pawn (c-file has none).
+test('Yamato (queen): only captures, or protected squares behind your own pawns', () => {
+  // Nothing to capture, and the squares behind the pawns (d1, e1) are taken: no queen moves.
+  assert.deepEqual(plain(board('4k3/8/8/8/8/8/3PP3/3QK3 w - - 0 1'), 'd1'), []);
   const c = board('4k3/8/8/8/r7/8/3PP3/3QK3 w - - 0 1');
   const moves = plain(c, 'd1');
-  assert.ok(moves.includes('a4'), 'capture is always allowed');
-  assert.ok(moves.includes('b3'), 'from b3 the queen attacks the rook on a4');
-  assert.ok(!moves.includes('f3'), 'f3 attacks nothing and is not behind a pawn');
+  assert.ok(moves.includes('a4'), 'a capture is always allowed');
+  assert.ok(!moves.includes('b3'), 'merely attacking the rook from b3 is not enough');
   // Behind a pawn and protected: queen on d1, pawn on e3, e2 protected by the king.
-  const d = board('4k3/8/8/8/8/4P3/8/3QK3 w - - 0 1');
-  assert.ok(plain(d, 'd1').includes('e2'));
+  assert.ok(plain(board('4k3/8/8/8/8/4P3/8/3QK3 w - - 0 1'), 'd1').includes('e2'));
+  // From the opening: after 1.e4 a6 the queen may only go to e2 (behind the e-pawn, protected).
+  const o = new RulesBoard(DL); o.kingType = { w: 'mirage', b: 'mirage' };
+  o.move({ from: 'e2', to: 'e4' }); o.move({ from: 'a7', to: 'a6' });
+  assert.deepEqual(plain(o, 'd1'), ['e2']);
 });
 
 test('Dynamo (knight): brings a piece from beside it on the same jump', () => {
@@ -35,26 +33,47 @@ test('Dynamo (knight): brings a piece from beside it on the same jump', () => {
   assert.equal(b.history().at(-1), 'Nf4&e4');
 });
 
-test('Lash (bishop): captures, or moves in and throws the piece on along the diagonal', () => {
-  const b = board('4k3/8/8/8/8/2n5/8/B3K3 w - - 0 1');
-  const throws = b.legal().filter((m) => m.from === 'a1' && m.to === 'c3' && m.throwTo).map((m) => m.throwTo);
-  assert.deepEqual(throws, ['d4', 'e5', 'f6', 'g7', 'h8']);
-  b.move({ from: 'a1', to: 'c3', throwTo: 'f6' });
+test('Lash (bishop): captures first, then may grab a neighbouring enemy and throw it along its diagonals', () => {
+  const b = board('4k3/8/8/8/1r6/2n5/8/B3K3 w - - 0 1');
+  assert.ok(plain(b, 'a1').includes('c3'), 'a normal capture is still fine');
+  const lash = b.legal().filter((m) => m.from === 'a1' && m.to === 'c3' && m.grab);
+  assert.deepEqual([...new Set(lash.map((m) => m.grab))], ['b4'], 'the rook next to c3 can be grabbed');
+  // From c3: b2, d2, d4, f6-h8, and a5 past the lifted rook. Not a1 or e5: a rook
+  // there would check White's own king on e1, so those throws are illegal.
+  assert.deepEqual(lash.map((m) => m.throwTo).sort(), ['a5', 'b2', 'd2', 'd4', 'f6', 'g7', 'h8']);
+  b.move({ from: 'a1', to: 'c3', grab: 'b4', throwTo: 'h8' });
   assert.equal(b.get('c3').type, 'b');
-  assert.equal(b.get('f6').type, 'n');
-  assert.equal(b.history().at(-1), 'Bxc3>f6');
+  assert.equal(b.get('h8').type, 'r');
+  assert.equal(b.get('b4'), undefined);
+  assert.equal(b.history().at(-1), 'Bxc3(b4>h8)');
+  // No neighbour, no throw.
+  const c = board('4k3/8/8/8/8/2n5/8/B3K3 w - - 0 1');
+  assert.equal(c.legal().some((m) => m.grab), false);
 });
 
-test('Lash: a bishop never checks the king; it grabs and throws it instead, into check if it likes', () => {
-  const b = board('8/8/8/8/8/2k5/8/B3K1R1 w - - 0 1');
-  assert.equal(b.kingAttacked('b'), false, 'a bishop line is not check');
-  const grab = b.legal().filter((m) => m.from === 'a1' && m.to === 'c3' && m.grabKing).map((m) => m.throwTo);
-  assert.deepEqual(grab, ['d4', 'e5', 'f6', 'g7', 'h8']);
+test('Lash: never captures the king, but can throw it, even into check; bishops check normally', () => {
+  const b = board('8/8/8/8/1k6/2n5/8/B3K1R1 w - - 0 1');
   assert.equal(b.legal().some((m) => m.captured === 'k'), false, 'the king is never captured');
-  b.move({ from: 'a1', to: 'c3', throwTo: 'g7' });
+  b.move({ from: 'a1', to: 'c3', grab: 'b4', throwTo: 'g7' });
   assert.equal(b.get('g7').type, 'k');
   assert.equal(b.inCheck(), true, 'thrown onto the g-file with the rook on g1: check');
-  assert.match(b.history().at(-1), /^Bc3>g7\+$/);
+  assert.equal(b.history().at(-1), 'Bxc3(b4>g7)+');
+  const c = board('7k/8/8/8/8/8/8/B3K3 b - - 0 1');
+  assert.equal(c.inCheck(), true, 'a bishop on the king\'s diagonal gives check');
+});
+
+test('Mirage king: moves normally any time; only moves beyond a king step are teleports', () => {
+  const b = board('4k3/8/8/8/8/8/8/4K3 w - - 0 1');
+  b.played.w = 7;
+  const king = b.legal().filter((m) => m.from === 'e1');
+  assert.deepEqual(king.filter((m) => !m.teleport).map((m) => m.to).sort(), ['d1', 'd2', 'e2', 'f1', 'f2']);
+  assert.ok(king.filter((m) => m.teleport).every((m) => !['d1', 'd2', 'e2', 'f1', 'f2'].includes(m.to)));
+  b.move({ from: 'e1', to: 'e2' });
+  assert.equal(b.teleportReady('w'), true, 'a normal step does not use the teleport');
+  b.move({ from: 'e8', to: 'e7' });
+  b.move({ from: 'e2', to: 'a5' });
+  assert.equal(b.history().at(-1), 'K→a5');
+  assert.equal(b.teleportWait('w'), 7);
 });
 
 test('Abrams (rook): charges and shoves a piece until it is unprotected, capturing nothing', () => {

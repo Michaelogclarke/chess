@@ -591,18 +591,24 @@ function viewFor(game, viewer) {
   // Moves with a second step (throw where, bring which piece, charge) are
   // listed in `choices`, keyed "from>to"; `plain` says the simple move exists too.
   let choices = null;
+  let teleports = null;
   if (game.chess instanceof RulesBoard) {
     if (viewer && viewer === turn && game.status === 'playing') {
       dests = {};
       choices = {};
       const legal = game.chess.legal(viewer);
+      teleports = [];
       for (const m of legal) {
         if (!(dests[m.from] ||= []).includes(m.to)) dests[m.from].push(m.to);
-        const kind = m.throwTo ? 'throw' : m.carry ? 'carry' : m.charge ? 'charge' : null;
+        if (m.teleport) teleports.push(m.to);
+        // Lash: pick the neighbour to grab, then where to throw it.
+        const kind = m.grab ? 'lash' : m.throwTo ? 'throw' : m.carry ? 'carry' : m.charge ? 'charge' : null;
         if (!kind) continue;
         const c = (choices[`${m.from}>${m.to}`] ||= { kind, to: [], plain: false });
-        c.to.push(kind === 'throw' ? m.throwTo : kind === 'carry' ? m.carry : m.chargeTo);
+        const opt = kind === 'lash' ? m.grab : kind === 'throw' ? m.throwTo : kind === 'carry' ? m.carry : m.chargeTo;
+        if (!c.to.includes(opt)) c.to.push(opt);
         if (kind === 'carry') (c.lands ||= {})[m.carry] = m.carryTo;
+        if (kind === 'lash') ((c.throws ||= {})[m.grab] ||= []).push(m.throwTo);
       }
       for (const m of legal) if (!m.throwTo && !m.carry && !m.charge && choices[`${m.from}>${m.to}`]) choices[`${m.from}>${m.to}`].plain = true;
     }
@@ -655,6 +661,7 @@ function viewFor(game, viewer) {
     hq,
     hk,
     choices,
+    teleports,
     tower: live.tower,
     kings: game.variant === 'deadlock' ? { ...game.chess.kingType } : null,
     note: variantNote(game, viewer),
@@ -670,8 +677,10 @@ function variantNote(game, viewer) {
     if (!viewer || !b.kingType[viewer]) return null;
     const k = b.kingType[viewer];
     const wait = k === 'mirage' ? b.teleportWait(viewer) : b.jumpWait(viewer);
-    const what = k === 'mirage' ? 'teleport to any empty square' : 'jump over a piece next to it (taking an enemy)';
-    return `Your king is ${KING_TYPES[k]}: ` + (wait > 0 ? `${k === 'mirage' ? 'teleport' : 'jump'} ready in ${wait} move${wait === 1 ? '' : 's'}.` : `ready to ${what}.`);
+    const ready = k === 'mirage'
+      ? 'teleport ready. It still moves normally; moving it to a diamond-marked square teleports it.'
+      : 'jump ready: it can jump over a piece next to it, taking an enemy.';
+    return `Your king is ${KING_TYPES[k]}: ` + (wait > 0 ? `${k === 'mirage' ? 'teleport' : 'jump'} ready in ${wait} move${wait === 1 ? '' : 's'}. It moves normally until then.` : ready);
   }
   if (v === 'doorman') return 'The a- and h-files are joined: pieces can leave one side and come back on the other (not top or bottom).';
   if (!viewer) return null;
