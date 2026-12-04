@@ -13,8 +13,9 @@ const json = (route, body, status = 200) => route.fulfill({ status, headers: COR
 const ndjson = (route, lines) => route.fulfill({ status: 200, headers: CORS, contentType: 'application/x-ndjson', body: lines.map((l) => JSON.stringify(l)).join('\n') + '\n' });
 
 // A tiny fake Lichess: one account, one game against "bob".
-function fakeLichess(page) {
-  const lichess = { requests: [], paired: false, moves: [], status: 'started', winner: undefined, token: null };
+// Pass the same `lichess` object to several pages to share one fake account.
+function fakeLichess(page, shared) {
+  const lichess = shared || { requests: [], paired: false, moves: [], status: 'started', winner: undefined, token: null };
   const player = (id, rating) => ({ id, name: id, rating });
   const state = () => ({ type: 'gameState', moves: lichess.moves.join(' '), wtime: 600000, btime: 600000, winc: 0, binc: 0, status: lichess.status, winner: lichess.winner });
   page.route('https://lichess.org/**', async (route) => {
@@ -37,6 +38,7 @@ function fakeLichess(page) {
       return json(route, { token_type: 'Bearer', access_token: 'test-token', expires_in: 31536000 });
     }
     if (req.headers().authorization !== 'Bearer ' + lichess.token) return json(route, { error: 'No such token' }, 401);
+    if (p === '/api/token' && req.method() === 'DELETE') { lichess.token = null; return route.fulfill({ status: 204, headers: CORS }); }
     if (p === '/api/account') return json(route, { id: 'alice', username: 'Alice', perfs: { rapid: { rating: 1612 }, blitz: { rating: 1550 } } });
     if (p === '/api/stream/event') {
       return ndjson(route, lichess.paired ? [{ type: 'gameStart', game: { gameId: 'g1', color: 'white', isMyTurn: true, opponent: { username: 'bob' }, speed: 'rapid', compat: { board: true } } }] : []);
@@ -134,4 +136,56 @@ test('when lichess.org is blocked, it says so instead of breaking', async () => 
   await p.goto(server.url + '/lichess');
   await p.waitForSelector('#li-error:not([hidden])');
   assert.match(await p.textContent('#li-error'), /Can't reach lichess.org/);
+});
+
+// Needs a database for accounts: set TEST_DATABASE_URL (the GitHub workflow provides one).
+const DB = process.env.TEST_DATABASE_URL;
+test('logged in: the connection follows you to your other devices, and disconnecting ends it everywhere', { skip: !DB && 'set TEST_DATABASE_URL to run' }, async () => {
+  const crypto = require('crypto');
+  const { Pool } = require('pg');
+  const pool = new Pool({ connectionString: DB });
+  const srv = await h.startServer({ DATABASE_URL: DB, LICHESS_TOKEN_KEY: 'test-key-' + Date.now() });
+  const name = 'lisync_' + Date.now().toString(36);
+  try {
+    // An account with two sessions: one per device.
+    const { rows: [u] } = await pool.query('INSERT INTO users (username) VALUES ($1) RETURNING id', [name]);
+    const device = async () => {
+      const sid = crypto.randomBytes(24).toString('base64url');
+      await pool.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '1 day')",
+        [crypto.createHash('sha256').update(sid).digest('hex'), u.id]);
+      const p = await h.newPlayer(browser, { settings: { lichess: true } });
+      await p.context().addCookies([{ name: 'sid', value: sid, url: srv.url }]);
+      return p;
+    };
+    const lichess = { requests: [], paired: false, moves: [], status: 'started', token: null };
+    const phone = await device(), laptop = await device();
+    fakeLichess(phone, lichess); fakeLichess(laptop, lichess);
+
+    await phone.goto(srv.url + '/lichess');
+    await phone.click('#connect-btn');
+    await phone.waitForSelector('#li-main:not([hidden])');
+    await phone.waitForFunction(() => /all your devices/.test(document.getElementById('li-sync').textContent));
+    const { rows: [saved] } = await pool.query('SELECT token_enc FROM lichess_tokens WHERE user_id = $1', [u.id]);
+    assert.ok(saved && !saved.token_enc.includes('test-token'), 'stored, and encrypted');
+
+    // The laptop is connected without logging in to Lichess again.
+    await laptop.goto(srv.url + '/lichess');
+    await laptop.waitForSelector('#li-main:not([hidden])');
+    assert.match(await laptop.textContent('#li-user'), /Alice/);
+    assert.equal(lichess.requests.filter((r) => r === 'GET /oauth').length, 1, 'only the phone went through Lichess login');
+
+    // Disconnect on the laptop: revoked at Lichess and removed from the account.
+    await laptop.click('#disconnect-btn');
+    await laptop.waitForSelector('#li-connect:not([hidden])');
+    assert.equal(lichess.token, null, 'revoked at Lichess');
+    const { rows: left } = await pool.query('SELECT 1 FROM lichess_tokens WHERE user_id = $1', [u.id]);
+    assert.equal(left.length, 0);
+    // The phone notices next time it opens the page.
+    await phone.reload();
+    await phone.waitForSelector('#li-connect:not([hidden])');
+  } finally {
+    await pool.query('DELETE FROM users WHERE username = $1', [name]).catch(() => {});
+    await pool.end();
+    await srv.stop();
+  }
 });

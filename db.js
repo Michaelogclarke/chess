@@ -78,6 +78,13 @@ CREATE TABLE IF NOT EXISTS games (
   ended_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 -- Opening trainer progress and custom lines, one JSON document per player.
+-- Play on Lichess: the player's Lichess token, encrypted (see lichess-tokens.js).
+CREATE TABLE IF NOT EXISTS lichess_tokens (
+  user_id    INT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  token_enc  TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS rep_state (
   user_id    INT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   data       JSONB NOT NULL,

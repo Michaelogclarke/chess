@@ -59,6 +59,33 @@ function showError(text) {
 const siteAllows = () => window.mePromise.then((m) => m.lichess !== false);
 const enabled = () => !!window.settings.get('lichess');
 
+// ---------- keeping the connection on your account ----------
+// Logged-in players' tokens are saved (encrypted) with their account, so every
+// device is connected. Games still go straight from this browser to lichess.org.
+const syncOn = () => window.mePromise.then((m) => !!(m.user && m.lichessSync));
+async function accountToken(method = 'GET', value) {
+  if (!(await syncOn())) return null;
+  try {
+    const res = await fetch('/api/lichess/token', {
+      method, credentials: 'same-origin',
+      headers: value ? { 'Content-Type': 'application/json' } : {},
+      body: value ? JSON.stringify({ token: value }) : undefined,
+    });
+    return res.ok ? (await res.json()).token ?? null : null;
+  } catch { return null; }
+}
+function setToken(t) {
+  token = t;
+  try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch {}
+}
+// On page load: pick up the account's connection, or save this browser's to it.
+async function syncToken() {
+  if (!(await syncOn())) return;
+  const saved = await accountToken('GET');
+  if (!token && saved) setToken(saved);
+  else if (token && saved !== token) await accountToken('PUT', token);
+}
+
 // ---------- OAuth (PKCE, all in the browser) ----------
 const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const redirectUri = () => location.origin + '/lichess';
@@ -90,16 +117,17 @@ async function finishConnect() {
       form: { grant_type: 'authorization_code', code: q.get('code'), code_verifier: saved.verifier, redirect_uri: redirectUri(), client_id: location.host },
     });
     if (!res.ok) return showError('Lichess connection failed. Please try again.');
-    token = (await res.json()).access_token;
-    try { localStorage.setItem(TOKEN_KEY, token); } catch {}
+    setToken((await res.json()).access_token);
+    await accountToken('PUT', token);
   } catch (err) { netError(err); }
 }
 
 async function disconnect() {
   stopAll();
-  if (token) api('/api/token', { method: 'DELETE' }).catch(() => {});
-  token = null; me = null;
-  try { localStorage.removeItem(TOKEN_KEY); } catch {}
+  if (token) api('/api/token', { method: 'DELETE' }).catch(() => {}); // revoke it at Lichess
+  await accountToken('DELETE'); // and forget it on every device
+  setToken(null);
+  me = null;
   renderLobby();
 }
 
@@ -116,13 +144,25 @@ async function renderLobby() {
   if (!me) {
     try {
       const res = await api('/api/account');
-      if (res.status === 401) { token = null; try { localStorage.removeItem(TOKEN_KEY); } catch {} return renderLobby(); }
+      if (res.status === 401) {
+        // This token was revoked or expired. Another device may have saved a newer one.
+        const bad = token;
+        setToken(null);
+        const saved = await accountToken('GET');
+        if (saved && saved !== bad) setToken(saved);
+        else if (saved) await accountToken('DELETE');
+        return renderLobby();
+      }
       if (!res.ok) return showError('Lichess is not responding. Try again in a moment.');
       me = await res.json();
       showError('');
     } catch (err) { $('li-main').hidden = true; return netError(err); }
   }
   $('li-user').textContent = me.username;
+  const m = await window.mePromise;
+  $('li-sync').textContent = m.user && m.lichessSync ? 'Connected on all your devices (saved with your account).'
+    : m.accounts && m.lichessSync ? 'Connected in this browser only. Log in to stay connected on all your devices.'
+    : 'Connected in this browser.';
   const p = me.perfs || {};
   $('li-ratings').textContent = ['blitz', 'rapid', 'classical']
     .filter((k) => p[k]?.rating).map((k) => `${k[0].toUpperCase() + k.slice(1)} ${p[k].rating}${p[k].prov ? '?' : ''}`).join(' · ');
@@ -621,6 +661,7 @@ async function route() {
     return;
   }
   stopGame();
+  if (!token) await syncToken(); // e.g. just turned on in Settings
   renderLobby();
 }
 
@@ -630,6 +671,6 @@ document.addEventListener('settings-change', (e) => {
   else if (game) renderGame();
 });
 (async () => {
-  if (enabled() && (await siteAllows())) await finishConnect();
+  if (enabled() && (await siteAllows())) { await finishConnect(); await syncToken(); }
   route();
 })();
