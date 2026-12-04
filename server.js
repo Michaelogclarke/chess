@@ -561,8 +561,10 @@ app.post('/api/games', async (req, res, next) => {
 
 app.get('/api/me', async (req, res, next) => {
   try {
-    if (!req.user) return res.json({ accounts: auth.accountsEnabled(), user: null });
-    res.json({ accounts: true, user: { username: req.user.username, ratings: await store.getRatings(req.user.id) } });
+    // lichess: false hides "Play on Lichess" for everyone (set LICHESS=off).
+    const lichess = process.env.LICHESS !== 'off';
+    if (!req.user) return res.json({ accounts: auth.accountsEnabled(), user: null, lichess });
+    res.json({ accounts: true, user: { username: req.user.username, ratings: await store.getRatings(req.user.id) }, lichess });
   } catch (err) { next(err); }
 });
 
@@ -698,6 +700,7 @@ app.get('/leaderboard', page('leaderboard.html'));
 app.get('/u/:username', page('profile.html'));
 app.get('/analysis', page('analysis.html'));
 app.get('/openings', page('openings.html'));
+app.get('/lichess', page('lichess.html'));
 
 // Anything else: a friendly 404 page (API calls get JSON).
 app.use((req, res, next) => {

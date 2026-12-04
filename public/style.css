@@ -791,3 +791,16 @@ a.btn.disabled { opacity: 0.5; pointer-events: none; }
 .sq.target.teleport::after { background: transparent; border: 2px solid rgba(74, 139, 194, 0.85); border-radius: 2px; transform: rotate(45deg) scale(0.8); }
 .sq.grabbed { box-shadow: inset 0 0 0 4px #c0392b; }
 .sq.capture.teleport::after { border-color: rgba(74, 139, 194, 0.9); border-radius: 4px; transform: rotate(45deg) scale(0.75); }
+/* ---------- Play on Lichess ---------- */
+.li-page .card { margin-bottom: 12px; }
+.li-page h2 { margin: 0 0 8px; font-size: 1.1rem; }
+.li-account { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.li-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.li-grid .card { margin-bottom: 0; display: flex; flex-direction: column; gap: 10px; }
+.li-grid .btns, .li-page .btns, #g-actions, #g-after { display: flex; gap: 8px; flex-wrap: wrap; }
+#challenge-form { display: flex; flex-direction: column; gap: 10px; }
+.li-rated { display: flex; align-items: center; gap: 8px; }
+.li-note { margin-top: 16px; }
+.li-notice { margin: 8px 0; padding: 8px 10px; border-radius: 6px; background: rgba(194, 123, 30, 0.2); }
+#g-actions { margin-top: 10px; }
+#g-after { margin-top: 10px; }
