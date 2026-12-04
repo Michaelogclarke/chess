@@ -18,7 +18,7 @@
     coral: ['#f3e0d2', '#d08770'],
     ice: ['#eef6fb', '#7fa7c4'],
   };
-  const DEFAULTS = { pieces: 'cburnett', board: 'green', blindfold: false, sounds: true, premoves: true, gifs: true, chat: true, animation: 'normal', lichess: false };
+  const DEFAULTS = { pieces: 'cburnett', board: 'green', blindfold: false, sounds: true, premoves: true, gifs: true, chat: true, animation: 'normal' };
   let settings = { ...DEFAULTS };
   try { settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('chess-settings') || '{}') }; } catch {}
   if (!PIECE_SETS.includes(settings.pieces)) settings.pieces = DEFAULTS.pieces;
@@ -111,7 +111,6 @@
     } catch {}
   };
 
-  let meInfo = null; // /api/me, once loaded
   function openSettings() {
     let dlg = document.getElementById('settings-dialog');
     if (!dlg) {
@@ -144,7 +143,6 @@
         ${toggle('blindfold', 'Blindfold', 'Hide the pieces on your screen. Use the move list to follow the game.')}
         ${toggle('chat', 'Show chat', 'Show the in-game chat with your opponent.')}
         ${toggle('gifs', 'Show GIFs', "Show GIF reactions from other players. Turn off if you'd rather not see them.")}
-        ${meInfo?.lichess === false ? '' : toggle('lichess', 'Play on Lichess', "Find opponents on lichess.org and play them on this board. Leave off if Lichess isn't allowed where you are.")}
       </form>`;
     dlg.querySelectorAll('[data-pieces]').forEach((b) => (b.onclick = () => {
       window.settings.set('pieces', b.dataset.pieces);
@@ -175,7 +173,6 @@
     const nav = document.getElementById('nav');
     if (!nav) return;
     const me = await window.mePromise;
-    meInfo = me;
     nav.innerHTML = '';
     const left = el('div', { className: 'nav-left' });
     const brand = el('a', { href: '/', className: 'brand' });
@@ -188,7 +185,6 @@
     left.append(link('/openings', 'Openings', here === '/openings'));
     left.append(link('/analysis', 'Analysis', here === '/analysis'));
     if (me.accounts) left.append(link('/leaderboard', 'Leaderboard', here === '/leaderboard'));
-    if (me.lichess !== false && settings.lichess) left.append(link('/lichess', 'Lichess', here === '/lichess'));
     nav.append(left);
 
     const right = el('div', { className: 'nav-right' });
@@ -216,6 +212,4 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
   else render();
-  // The Lichess link appears and disappears with its setting.
-  document.addEventListener('settings-change', (e) => { if (e.detail.key === 'lichess') render(); });
 })();

@@ -102,3 +102,13 @@ test('missing pages and games get a friendly message', async () => {
   await p.goto(server.url + '/g/doesnotexist');
   await p.waitForSelector('#status a.btn');
 });
+
+test('there is no Lichess page, link or setting', async () => {
+  const p = await h.newPlayer(browser);
+  assert.equal((await p.goto(server.url + '/lichess')).status(), 404);
+  await p.goto(server.url);
+  await p.waitForSelector('.site-nav .nav-link');
+  assert.equal(await p.locator('.site-nav a[href="/lichess"]').count(), 0);
+  await p.evaluate(() => window.openSettings());
+  assert.equal(await p.locator('input[data-key=lichess]').count(), 0);
+});
